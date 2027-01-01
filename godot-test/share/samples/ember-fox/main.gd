@@ -1,6 +1,6 @@
 extends Node2D
 # "Ember Fox": a staged 2D platformer that can show every step of its own making. It tests the share
-# videos. A pencil sketch becomes pixel art, and then the forest gets dark. See kit/making_of.gd.
+# videos. A pencil sketch becomes pixel art, and then the forest gets dark. See studio/kit/making_of.gd.
 
 const STEP := 3 # The newest step of this version: 1 = sketch, 2 = pixel art, 3 = night.
 const SPEED := 80.0 # Art pixels in a second.

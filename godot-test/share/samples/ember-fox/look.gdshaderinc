@@ -9,7 +9,7 @@ global uniform float seconds;
 const vec3 GRAPHITE = vec3(0.16, 0.17, 0.22);
 const vec3 FLAME = vec3(1.0, 0.42, 0.1);
 
-// The same sum as in kit/making_of.gd.
+// The same sum as in studio/kit/making_of.gd.
 float passed(float wave, vec2 p) {
 	return smoothstep(0.0, 1.0, wave * 2.0 - min(distance(p, hero_at) / 230.0, 1.0));
 }

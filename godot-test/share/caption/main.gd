@@ -58,11 +58,11 @@ func _shade(top: bool) -> TextureRect:
 	picture.gradient = gradient
 	if center: # Darker at the top edge.
 		gradient.offsets = [0.0, 0.55, 1.0]
-		gradient.colors = [Color(0, 0, 0, 0.5), Color(0, 0, 0, 0.3), Color(0, 0, 0, 0)]
+		gradient.colors = [Color(0, 0, 0, 0.72), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0)]
 		picture.fill_to = Vector2(0.0, 1.0)
 	else: # A soft corner.
 		gradient.offsets = [0.0, 0.45, 1.0]
-		gradient.colors = [Color(0, 0, 0, 0.5), Color(0, 0, 0, 0.26), Color(0, 0, 0, 0)]
+		gradient.colors = [Color(0, 0, 0, 0.78), Color(0, 0, 0, 0.55), Color(0, 0, 0, 0)]
 		picture.fill = GradientTexture2D.FILL_RADIAL
 		picture.fill_from = Vector2(0.0, 0.0 if top else 1.0)
 		picture.fill_to = Vector2(0.72, picture.fill_from.y)
@@ -234,7 +234,7 @@ func _label(text: String, font: Font, font_size: float, color: Color) -> Label:
 	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", int(font_size))
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.3))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	label.add_theme_constant_override("shadow_offset_x", 0)
 	label.add_theme_constant_override("shadow_offset_y", int(font_size * 0.04))
 	return label

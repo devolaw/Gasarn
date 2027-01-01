@@ -17,7 +17,7 @@ void vertex() {
 	place = VERTEX;
 }
 
-// The same sum as in kit/making_of.gd.
+// The same sum as in studio/kit/making_of.gd.
 float passed(float wave) {
 	return smoothstep(0.0, 1.0, wave * 2.0 - min(distance(place, dragon) / 1300.0, 1.0));
 }

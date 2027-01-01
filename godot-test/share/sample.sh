@@ -10,7 +10,7 @@ godot="${GODOT:-$("$here/../setup_godot.sh")}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/game"
-cp -R "$sample/." "$here"/kit/*.gd "$work/game"
+cp -R "$sample/." "$here"/../studio/kit/*.gd "$work/game"
 start="$PWD"
 cd "$work/game"
 rm -rf .godot

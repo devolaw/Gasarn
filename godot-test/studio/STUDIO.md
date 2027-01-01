@@ -79,14 +79,22 @@ Start the build itself once, not only the project.
 
 - From step 3 on, `--demo` makes the game play itself and quit. Show the best 10 to 30 seconds, and
   start with action in the first second. Use a fixed random seed. Keep it working in every version.
-- Keep the grey look. When a real model replaces a grey box, don't delete the box. Each thing knows its
-  look at every step, and one number moves it smoothly from one look to the next.
-- Add `--making-of`: one unbroken shot of the demo in which that number goes up. The same fight goes on
-  while the looks change. Example: a grey box fires at an enemy, and grows into a soldier who is still
-  firing at the same enemy. Slow the fight down during each change, and spread the change outwards from
-  the hero. Print `LOOK <second> <number of the step>` when a change starts, and add `making_of=true`
-  under `[gasarn]` in `project.godot`.
+- At the start, save the user's first message in `design/prompt.txt`, word for word. The video opens with
+  it. Don't improve it, and never show a prompt that the game was not made from. Leave out private
+  details, such as a name or an address.
+- Choose a first sketch that fits the game, and keep it. Examples: grey boxes for a 3D game, pencil lines
+  on paper for a pixel game, blank paper cards for a card game, a plan on squared paper for a city
+  builder. When real art comes, don't delete the sketch. Each thing knows its look at every step, and
+  one number moves it smoothly from one look to the next.
+- Add `--making-of`: one unbroken shot of the demo in which that number goes up. The same play goes on
+  while the looks change. Examples: a grey box fires at an enemy, and grows into a soldier who is still
+  firing at the same enemy. A paper card flies at a dragon, and lands as a painted one. Slow the game
+  down during each change, and spread the change outwards from the hero.
+  `studio/kit/making_of.gd` does the timing and prints `LOOK <second> <number of the step>` when a change
+  starts. Copy it into the game, and add `making_of=true` under `[gasarn]` in `project.godot`.
 - Frame `--making-of` for wide and tall screens. In a tall picture, keep the top third free for the title.
+  In a wide one, the title is at the bottom left. If the game is busy there, as with a hand of cards, add
+  `titles_on_top=true` under `[gasarn]`.
 - Start every version's demo in the same place with the same camera and the same movement. If a game has
   no `--making-of`, the share tool blends the versions at the same moment.
 - Stage the demo like a trailer. Give it at least three big moments, each with its own camera: a close

@@ -1,6 +1,6 @@
 extends Node3D
 # "Last Torch": one staged 3D fight that can show every step of its own making. It tests the share
-# videos. Boxes grow into people, and then day turns into night. See kit/making_of.gd.
+# videos. Boxes grow into people, and then day turns into night. See studio/kit/making_of.gd.
 
 const STEP := 3 # The newest step of this version: 1 = grey boxes, 2 = characters, 3 = night.
 const ISLAND := 15.0

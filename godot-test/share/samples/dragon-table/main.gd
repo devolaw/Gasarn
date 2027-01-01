@@ -1,6 +1,6 @@
 extends Node2D
 # "Dragon Table": a staged card game that can show every step of its own making. It tests the share
-# videos. Paper cards become real art, and then the cave gets dark and hot. See kit/making_of.gd.
+# videos. Paper cards become real art, and then the cave gets dark and hot. See studio/kit/making_of.gd.
 
 const STEP := 3 # The newest step of this version: 1 = paper, 2 = art, 3 = fire and light.
 const COMBO := 11.6 # When the long combo starts.

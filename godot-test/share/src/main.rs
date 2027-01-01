@@ -5,7 +5,7 @@
 //! while the AI works. This never posts anything.
 //!
 //! A game can do better and show its own making with `--making-of`: one unbroken shot of the same play,
-//! in which the first sketch grows into the finished game (see kit/making_of.gd). It says so with
+//! in which the first sketch grows into the finished game (see studio/kit/making_of.gd). It says so with
 //! `making_of=true` in project.godot. For other games the milestones are joined with soft changes.
 //!
 //! The video opens with the user's own prompt, which the game keeps in design/prompt.txt.
