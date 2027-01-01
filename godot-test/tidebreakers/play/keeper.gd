@@ -147,5 +147,15 @@ func _outside(p: Vector3) -> Vector3:
 		var far := p.distance_to(near)
 		if far < 0.118:
 			p = near + (p - near).normalized() * 0.118
+	# Her back: the axis of the body, moved a little to the front.
+	var base := rig.at("spine") * (rig.rest[rig.ids["spine"]].affine_inverse() * Vector3(0, 1.0, 0.0))
+	var top := rig.at("chest") * (rig.rest[rig.ids["chest"]].affine_inverse() * Vector3(0, 1.44, -0.02))
+	var up := (p - base).dot(top - base) / (top - base).length_squared()
+	if up > 0.0 and up < 1.1:
+		var middle := base.lerp(top, up)
+		var behind := rig.at("chest").basis * Vector3(0, 0, -1)
+		var depth := (p - middle).dot(behind)
+		if depth < 0.158:
+			p += behind * (0.158 - depth)
 	p.y = maxf(p.y, 0.06)
 	return p
