@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 
-config/name="Gasarn share sample"
+config/name="Last Torch"
 run/main_scene="res://main.tscn"
 
 [display]
@@ -13,3 +13,7 @@ window/size/viewport_height=540
 [rendering]
 
 anti_aliasing/quality/screen_space_aa=1
+
+[gasarn]
+
+making_of=true

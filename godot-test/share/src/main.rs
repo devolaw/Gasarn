@@ -3,6 +3,10 @@
 //! The game's git history is the camera roll: each milestone is a saved version, and the game can
 //! play itself with `--demo`. So any old version can be filmed later, and nothing has to be recorded
 //! while the AI works. This never posts anything.
+//!
+//! A game can do better and show its own making with `--making-of`: one unbroken shot of the same
+//! fight, in which the grey boxes grow into the finished things. It says so with `making_of=true` in
+//! project.godot. For other games the milestones are joined with soft changes at the same moment.
 use std::{
     error::Error,
     fs,
@@ -13,24 +17,25 @@ use std::{
 const USAGE: &str =
     "usage: share <game folder> <milestones file> <new output folder> <godot program>
 Each line of the milestones file is: <git version> <caption>";
-const FPS: &str = "30";
-const MAX_CLIP_SECONDS: &str = "60";
-/// Seconds of each milestone, and of each big moment, in the making-of video.
-const SHOT_SECONDS: f32 = 2.5;
+const FPS: u32 = 30;
+const MAX_CLIP_SECONDS: u32 = 60;
+/// Seconds of each milestone, and of each big moment, when a game has no `--making-of`.
+const SHOT_SECONDS: f32 = 3.0;
+/// Seconds of the soft change between two shots.
+const BLEND_SECONDS: f32 = 0.6;
 /// How long before a big moment its shot starts, so that people see it coming.
-const LEAD_SECONDS: f32 = 0.9;
+const LEAD_SECONDS: f32 = 1.2;
 /// Big moments shown at the end of the making-of video.
 const HIGHLIGHTS: usize = 3;
+/// Seconds that a title stays on the screen.
+const TITLE_SECONDS: f32 = 2.4;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-/// One piece of a video: a part of a clip with a caption over it.
+/// A part of a clip.
 struct Shot {
     clip: PathBuf,
-    caption: PathBuf,
     start: f32,
-    /// None plays the clip to its end.
-    seconds: Option<f32>,
 }
 
 /// Something worth showing, which the game printed while it played itself.
@@ -41,79 +46,135 @@ struct Moment {
     text: String,
 }
 
+/// What Godot recorded, and what the game printed meanwhile.
+struct Take {
+    clip: PathBuf,
+    seconds: f32,
+    /// The second at which the picture starts to change into each milestone, counted from 1.
+    looks: Vec<(f32, usize)>,
+    moments: Vec<Moment>,
+}
+
+/// Words on the screen. Step 0 has no step line above the words.
+#[derive(Debug, PartialEq)]
+struct Title {
+    start: f32,
+    end: f32,
+    text: String,
+    step: usize,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Wide,
+    Tall,
+}
+
+impl Shape {
+    fn name(self) -> &'static str {
+        if self == Shape::Wide { "wide" } else { "tall" }
+    }
+
+    fn size(self) -> (u32, u32) {
+        if self == Shape::Wide {
+            (1920, 1080)
+        } else {
+            (1080, 1920)
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [game, milestones, out, godot] = args.as_slice() else {
         return Err(USAGE.into());
     };
     let milestones = parse_milestones(&fs::read_to_string(milestones)?)?;
+    let (last, _) = milestones.last().ok_or("the milestones file is empty")?;
     fs::create_dir(out)?; // Fails if it exists, so earlier videos are never replaced.
     let out = fs::canonicalize(out)?;
     let work = out.join("work");
     fs::create_dir(&work)?;
+    run(Command::new(godot)
+        .args(["--headless", "--path"])
+        .arg(caption_project())
+        .arg("--import"))?;
 
-    let mut steps = Vec::new();
-    let mut last = None;
-    for (i, (version, caption)) in milestones.iter().enumerate() {
-        println!("Filming {version}: {caption}");
-        let dir = work.join(i.to_string());
-        let (clip, moments) = film(Path::new(game), version, godot, &dir)?;
-        let picture = dir.join("caption.png");
-        draw_caption(caption, godot, &picture)?;
-        // Every milestone starts at second 0, so a demo that always opens in the same place shows
-        // that place changing from cut to cut.
-        steps.push(Shot {
-            clip: clip.clone(),
-            caption: picture,
-            start: 0.0,
-            seconds: Some(SHOT_SECONDS),
-        });
-        last = Some((clip, moments));
-    }
-    let (clip, moments) = last.ok_or("the milestones file is empty")?;
-    let best = best_moments(&moments);
-    if best.is_empty() {
-        println!("The last version printed no MOMENT lines, so the video has no highlights.");
+    let newest = unpack(Path::new(game), last, godot, &work.join("newest"))?;
+    let settings = fs::read_to_string(newest.join("project.godot"))?;
+    let captions: Vec<&str> = milestones.iter().map(|(_, text)| text.as_str()).collect();
+    let mut demo = None;
+    if settings.lines().any(|line| line.trim() == "making_of=true") {
+        for shape in [Shape::Wide, Shape::Tall] {
+            println!("Filming the making-of in one shot ({})", shape.name());
+            let clip = work.join(format!("making-of-{}.avi", shape.name()));
+            let take = film(&newest, shape, "--making-of", godot, &clip)?;
+            let titles = one_shot_titles(&game_name(&settings), &captions, &take);
+            let video = out.join(format!("making-of-{}.mp4", shape.name()));
+            finish(
+                &take.clip,
+                shape,
+                &titles,
+                captions.len(),
+                godot,
+                &work,
+                &video,
+            )?;
+        }
+    } else {
+        let mut steps = Vec::new();
+        for (i, (version, caption)) in milestones.iter().enumerate() {
+            println!("Filming {version}: {caption}");
+            let copy = unpack(Path::new(game), version, godot, &work.join(i.to_string()))?;
+            let clip = work.join(format!("step-{i}.avi"));
+            steps.push(film(&copy, Shape::Wide, "--demo", godot, &clip)?);
+        }
+        let (shots, titles) = joined_titles(&steps, &captions);
+        let joined = work.join("joined.mkv");
+        join(&shots, &joined)?;
+        for shape in [Shape::Wide, Shape::Tall] {
+            let video = out.join(format!("making-of-{}.mp4", shape.name()));
+            finish(
+                &joined,
+                shape,
+                &titles,
+                captions.len(),
+                godot,
+                &work,
+                &video,
+            )?;
+        }
+        demo = steps.pop();
     }
 
-    let mut highlights = Vec::new();
-    for (i, moment) in best.iter().enumerate() {
-        println!("Highlight at {:.1} s: {}", moment.second, moment.text);
-        let picture = work.join(format!("moment-{i}.png"));
-        draw_caption(&moment.text, godot, &picture)?;
-        highlights.push(Shot {
-            clip: clip.clone(),
-            caption: picture,
-            start: shot_start(moment),
-            seconds: Some(SHOT_SECONDS),
-        });
-    }
-    // The best moment opens the video, because people decide in the first seconds if they stay.
-    let top = (0..best.len()).max_by_key(|&i| best[i].score);
-    let hook = top.map(|i| &highlights[i]);
-    let making_of: Vec<&Shot> = hook.into_iter().chain(&steps).chain(&highlights).collect();
-
-    let blank = work.join("blank.png");
-    draw_caption(" ", godot, &blank)?;
-    let demo = Shot {
-        clip: clip.clone(),
-        caption: blank,
-        start: 0.0,
-        seconds: None,
+    println!("Filming the demo");
+    let demo = match demo {
+        Some(take) => take,
+        None => film(
+            &newest,
+            Shape::Wide,
+            "--demo",
+            godot,
+            &work.join("demo.avi"),
+        )?,
     };
-    for (shape, filter) in [("wide", WIDE), ("tall", TALL)] {
-        join(
-            &making_of,
-            filter,
-            &out.join(format!("making-of-{shape}.mp4")),
-        )?;
-        join(&[&demo], filter, &out.join(format!("demo-{shape}.mp4")))?;
+    if demo.moments.is_empty() {
+        println!("The demo printed no MOMENT lines, so the videos can't show its best moments.");
+    }
+    let titles: Vec<Title> = best_moments(&demo.moments)
+        .iter()
+        .map(moment_title)
+        .collect();
+    for shape in [Shape::Wide, Shape::Tall] {
+        let video = out.join(format!("demo-{}.mp4", shape.name()));
+        finish(&demo.clip, shape, &titles, 0, godot, &work, &video)?;
     }
     // Without moments, the cover is the start of the demo.
-    let cover = top.map_or(0.0, |i| best[i].second + 0.2);
+    let best = demo.moments.iter().max_by_key(|moment| moment.score);
+    let cover = best.map_or(0.0, |moment| moment.second + 0.2);
     run(Command::new("ffmpeg")
         .args(["-v", "error", "-ss", &cover.to_string(), "-i"])
-        .arg(&clip)
+        .arg(&demo.clip)
         .args(["-frames:v", "1"])
         .arg(out.join("cover.png")))?;
     fs::remove_dir_all(&work)?;
@@ -152,14 +213,33 @@ fn parse_moments(output: &str) -> Vec<Moment> {
         .collect()
 }
 
+/// Reads the lines `LOOK <second> <number of the milestone>`.
+fn parse_looks(output: &str) -> Vec<(f32, usize)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let (second, step) = line.trim().strip_prefix("LOOK ")?.split_once(' ')?;
+            Some((second.parse().ok()?, step.parse().ok()?))
+        })
+        .collect()
+}
+
+fn game_name(settings: &str) -> String {
+    settings
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("config/name="))
+        .unwrap_or_default()
+        .trim_matches('"')
+        .to_string()
+}
+
 /// The moments with the highest scores whose shots don't overlap, in the order they happened.
 fn best_moments(moments: &[Moment]) -> Vec<Moment> {
     let mut by_score = moments.to_vec();
     by_score.sort_by_key(|moment| std::cmp::Reverse(moment.score));
     let mut best: Vec<Moment> = Vec::new();
     for moment in by_score {
-        let overlaps =
-            |other: &Moment| (shot_start(&moment) - shot_start(other)).abs() < SHOT_SECONDS;
+        let overlaps = |other: &Moment| (moment.second - other.second).abs() < SHOT_SECONDS - 1.0;
         if best.len() < HIGHLIGHTS && !best.iter().any(overlaps) {
             best.push(moment);
         }
@@ -168,12 +248,98 @@ fn best_moments(moments: &[Moment]) -> Vec<Moment> {
     best
 }
 
-fn shot_start(moment: &Moment) -> f32 {
-    (moment.second - LEAD_SECONDS).max(0.0)
+fn moment_title(moment: &Moment) -> Title {
+    Title {
+        start: moment.second,
+        end: moment.second + TITLE_SECONDS - 0.4,
+        text: moment.text.clone(),
+        step: 0,
+    }
 }
 
-/// Copies one old version out of git, lets it play its demo, and records picture and sound.
-fn film(game: &Path, version: &str, godot: &str, dir: &Path) -> Result<(PathBuf, Vec<Moment>)> {
+/// The name of the game, then each milestone when the picture changes into it, then the moments.
+fn one_shot_titles(name: &str, captions: &[&str], take: &Take) -> Vec<Title> {
+    let mut titles = Vec::new();
+    if let Some((first, _)) = take.looks.first() {
+        titles.push(Title {
+            start: 0.0,
+            end: *first,
+            text: name.to_string(),
+            step: 0,
+        });
+    }
+    for (second, step) in &take.looks {
+        if let Some(text) = step.checked_sub(1).and_then(|i| captions.get(i)) {
+            titles.push(Title {
+                start: *second,
+                end: second + TITLE_SECONDS,
+                text: text.to_string(),
+                step: *step,
+            });
+        }
+    }
+    titles.extend(best_moments(&take.moments).iter().map(moment_title));
+    end_before_next(&mut titles);
+    titles
+}
+
+/// The best moment, then every milestone, then the highlights. Each milestone goes on at the second
+/// where the one before it stopped, so that the same scene seems to change.
+fn joined_titles(steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
+    let Some(newest) = steps.last() else {
+        return (Vec::new(), Vec::new());
+    };
+    let best = best_moments(&newest.moments);
+    let length = SHOT_SECONDS - BLEND_SECONDS;
+    let mut shots = Vec::new();
+    let mut titles = Vec::new();
+    let show = |moment: &Moment, shots: &mut Vec<Shot>, titles: &mut Vec<Title>| {
+        let start = (moment.second - LEAD_SECONDS).max(0.0);
+        let at = shots.len() as f32 * length + moment.second - start;
+        titles.push(Title {
+            start: at,
+            end: at + SHOT_SECONDS - LEAD_SECONDS,
+            text: moment.text.clone(),
+            step: 0,
+        });
+        shots.push(Shot {
+            clip: newest.clip.clone(),
+            start,
+        });
+    };
+    if let Some(top) = best.iter().max_by_key(|moment| moment.score) {
+        show(top, &mut shots, &mut titles);
+    }
+    for (i, (take, text)) in steps.iter().zip(captions).enumerate() {
+        let at = shots.len() as f32 * length;
+        titles.push(Title {
+            start: at + BLEND_SECONDS / 2.0,
+            end: at + SHOT_SECONDS,
+            text: text.to_string(),
+            step: i + 1,
+        });
+        shots.push(Shot {
+            clip: take.clip.clone(),
+            // A short demo shows its end again.
+            start: (i as f32 * length).min((take.seconds - SHOT_SECONDS).max(0.0)),
+        });
+    }
+    for moment in &best {
+        show(moment, &mut shots, &mut titles);
+    }
+    end_before_next(&mut titles);
+    (shots, titles)
+}
+
+fn end_before_next(titles: &mut [Title]) {
+    titles.sort_by(|a, b| a.start.total_cmp(&b.start));
+    for i in 1..titles.len() {
+        titles[i - 1].end = titles[i - 1].end.min(titles[i].start);
+    }
+}
+
+/// Copies one old version out of git and gets it ready for Godot.
+fn unpack(game: &Path, version: &str, godot: &str, dir: &Path) -> Result<PathBuf> {
     let copy = dir.join("game");
     fs::create_dir_all(&copy)?;
     let tar = dir.join("game.tar");
@@ -188,55 +354,66 @@ fn film(game: &Path, version: &str, godot: &str, dir: &Path) -> Result<(PathBuf,
         .arg(&tar)
         .arg("-C")
         .arg(&copy))?;
-    full_hd(&copy)?;
     run(Command::new(godot)
         .args(["--headless", "--path"])
         .arg(&copy)
         .arg("--import"))?;
+    Ok(copy)
+}
 
-    let clip = dir.join("clip.avi");
+/// Lets a copied game play by itself, and records picture and sound.
+fn film(copy: &Path, shape: Shape, mode: &str, godot: &str, clip: &Path) -> Result<Take> {
+    full_size(copy, shape)?;
     // --quit-after counts frames. It stops a game whose demo never ends.
-    let max_frames = (FPS.parse::<u32>()? * MAX_CLIP_SECONDS.parse::<u32>()?).to_string();
     let output = run(windowed(godot)
         .arg("--path")
-        .arg(&copy)
-        .args(["--fixed-fps", FPS, "--quit-after", &max_frames])
+        .arg(copy)
+        .args(["--fixed-fps", &FPS.to_string()])
+        .args(["--quit-after", &(FPS * MAX_CLIP_SECONDS).to_string()])
         .arg("--write-movie")
-        .arg(&clip)
-        .args(["--", "--demo"]))?;
-
+        .arg(clip)
+        .args(["--", mode]))?;
     if !clip.exists() {
         return Err(format!("Godot did not write {}", clip.display()).into());
     }
-    Ok((clip, parse_moments(&output)))
+    let seconds = run(Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "format=duration"])
+        .args(["-of", "csv=p=0"])
+        .arg(clip))?;
+    Ok(Take {
+        clip: clip.to_path_buf(),
+        seconds: seconds.trim().parse()?,
+        looks: parse_looks(&output),
+        moments: parse_moments(&output),
+    })
 }
 
-/// Makes the copied game record at 1920x1080. Godot records at the size in the game's settings and
+/// Makes the copied game record in full size. Godot records at the size in the game's settings and
 /// ignores `--resolution`, so a game made for a small window would give a small, blurry video.
-fn full_hd(copy: &Path) -> Result<()> {
+fn full_size(copy: &Path, shape: Shape) -> Result<()> {
     let file = copy.join("override.cfg");
-    let mut settings = fs::read_to_string(&file).unwrap_or_default();
-    settings += "\n[display]\nwindow/size/window_width_override=1920\n\
-                 window/size/window_height_override=1080\n";
+    let original = copy.join("override.cfg.original");
+    if !original.exists() {
+        fs::write(&original, fs::read(&file).unwrap_or_default())?;
+    }
+    let (width, height) = shape.size();
+    let mut settings = fs::read_to_string(&original)?;
+    settings += &format!(
+        "\n[display]\nwindow/size/window_width_override={width}\n\
+         window/size/window_height_override={height}\n"
+    );
     // Without a stretch mode, menus and 2D games would stay small in a corner.
     if !fs::read_to_string(copy.join("project.godot"))?.contains("window/stretch/mode") {
         settings += "window/stretch/mode=\"canvas_items\"\n";
     }
+    if shape == Shape::Tall {
+        settings += "window/stretch/aspect=\"expand\"\n"; // No black bars.
+    }
     Ok(fs::write(file, settings)?)
 }
 
-fn draw_caption(text: &str, godot: &str, picture: &Path) -> Result<()> {
-    let caption_game = Path::new(env!("CARGO_MANIFEST_DIR")).join("caption");
-    run(windowed(godot)
-        .arg("--path")
-        .arg(caption_game)
-        .arg("--")
-        .arg(text)
-        .arg(picture))?;
-    if !picture.exists() {
-        return Err(format!("Godot did not write {}", picture.display()).into());
-    }
-    Ok(())
+fn caption_project() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("caption")
 }
 
 /// Godot needs a screen to draw. Linux servers have none, so xvfb-run gives it a virtual one.
@@ -252,58 +429,135 @@ fn windowed(godot: &str) -> Command {
     command
 }
 
-/// 1920x1080 with the caption at the bottom.
-const WIDE: &str = "[{v}]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,\
-setsar=1[g{i}];[g{i}][{c}]overlay=(W-w)/2:H-h-40";
-/// 1080x1920: the whole game picture in the middle of a blurred copy, and the caption above it.
-const TALL: &str = "[{v}]split[a{i}][b{i}];\
-[a{i}]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30,eq=brightness=-0.15[bg{i}];\
-[b{i}]scale=1080:-2[fg{i}];[bg{i}][fg{i}]overlay=(W-w)/2:(H-h)/2,setsar=1[g{i}];\
-[g{i}][{c}]overlay=(W-w)/2:400";
-
-fn join(shots: &[&Shot], shape: &str, out: &Path) -> Result<()> {
+/// Joins shots with soft changes. Each one lasts SHOT_SECONDS.
+fn join(shots: &[Shot], out: &Path) -> Result<()> {
     let mut command = Command::new("ffmpeg");
     command.args(["-v", "error"]);
     for shot in shots {
-        command.args(["-ss", &shot.start.to_string()]);
-        if let Some(seconds) = shot.seconds {
-            command.args(["-t", &seconds.to_string()]);
-        }
         command
-            .arg("-i")
-            .arg(&shot.clip)
-            .arg("-i")
-            .arg(&shot.caption);
+            .args(["-ss", &shot.start.to_string()])
+            .args(["-t", &SHOT_SECONDS.to_string(), "-i"])
+            .arg(&shot.clip);
     }
     run(command
-        .args([
-            "-filter_complex",
-            &filter(shots.len(), shape),
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-        ])
-        .args([
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-c:a", "aac",
-        ])
-        .args(["-movflags", "+faststart"])
+        .args(["-filter_complex", &blend(shots.len())])
+        .args(["-map", "[v]", "-map", "[a]"])
+        .args(["-c:v", "libx264", "-crf", "12", "-c:a", "pcm_s16le"])
         .arg(out))?;
     Ok(())
 }
 
-fn filter(shots: usize, shape: &str) -> String {
+fn blend(shots: usize) -> String {
     let mut graph = String::new();
-    let mut inputs = String::new();
     for i in 0..shots {
-        let shot = shape
-            .replace("{i}", &i.to_string())
-            .replace("{v}", &format!("{}:v", i * 2))
-            .replace("{c}", &format!("{}:v", i * 2 + 1));
-        graph += &format!("{shot}[v{i}];");
-        inputs += &format!("[v{i}][{}:a]", i * 2);
+        // A demo can be shorter than its shot, so the last picture stays and the sound goes quiet.
+        graph += &format!(
+            "[{i}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1,\
+             tpad=stop_mode=clone:stop_duration={SHOT_SECONDS},trim=duration={SHOT_SECONDS},\
+             setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}];\
+             [{i}:a]apad,atrim=duration={SHOT_SECONDS},asetpts=PTS-STARTPTS[a{i}];"
+        );
     }
-    graph + &format!("{inputs}concat=n={shots}:v=1:a=1[v][a]")
+    let (mut video, mut audio) = ("v0".to_string(), "a0".to_string());
+    for i in 1..shots {
+        let offset = i as f32 * (SHOT_SECONDS - BLEND_SECONDS);
+        graph += &format!(
+            "[{video}][v{i}]xfade=transition=fade:duration={BLEND_SECONDS}:offset={offset}[vv{i}];\
+             [{audio}][a{i}]acrossfade=d={BLEND_SECONDS}[aa{i}];"
+        );
+        (video, audio) = (format!("vv{i}"), format!("aa{i}"));
+    }
+    graph + &format!("[{video}]null[v];[{audio}]anull[a]")
+}
+
+/// Puts the titles on a clip and saves the finished video.
+fn finish(
+    clip: &Path,
+    shape: Shape,
+    titles: &[Title],
+    steps: usize,
+    godot: &str,
+    work: &Path,
+    video: &Path,
+) -> Result<()> {
+    let end = titles
+        .iter()
+        .fold(0.1, |end: f32, title| end.max(title.end));
+    let pictures = work.join("titles");
+    if pictures.exists() {
+        fs::remove_dir_all(&pictures)?;
+    }
+    fs::create_dir(&pictures)?;
+    let spec = work.join("titles.json");
+    fs::write(&spec, titles_json(titles, steps, shape, end))?;
+    let frames = (end * FPS as f32).ceil() as u32;
+    run(windowed(godot)
+        .arg("--path")
+        .arg(caption_project())
+        .args(["--quit-after", &(frames + 100).to_string(), "--"])
+        .arg(&spec)
+        .arg(&pictures))?;
+    if !pictures.join(format!("{:05}.png", frames - 1)).exists() {
+        return Err("Godot did not draw all the titles".into());
+    }
+    let (width, height) = shape.size();
+    let y = if shape == Shape::Wide { 620 } else { 0 };
+    // A tall video of a wide clip shows the whole picture on a blurred copy of itself.
+    let graph = format!(
+        "[0:v]split[a][b];[a]scale={width}:{height}:force_original_aspect_ratio=increase,\
+         crop={width}:{height},boxblur=30,eq=brightness=-0.15[back];\
+         [b]scale={width}:{height}:force_original_aspect_ratio=decrease[front];\
+         [back][front]overlay=(W-w)/2:(H-h)/2,setsar=1[game];\
+         [game][1:v]overlay=0:{y}:eof_action=pass,format=yuv420p[v]"
+    );
+    run(Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(clip)
+        .args(["-framerate", &FPS.to_string(), "-i"])
+        .arg(pictures.join("%05d.png"))
+        .args(["-filter_complex", &graph, "-map", "[v]", "-map", "0:a"])
+        .args([
+            "-c:v", "libx264", "-crf", "19", "-c:a", "aac", "-b:a", "192k",
+        ])
+        .args(["-movflags", "+faststart"])
+        .arg(video))?;
+    Ok(())
+}
+
+fn titles_json(titles: &[Title], steps: usize, shape: Shape, seconds: f32) -> String {
+    let (height, size) = if shape == Shape::Wide {
+        (460, 140)
+    } else {
+        (960, 168)
+    };
+    let titles: Vec<String> = titles
+        .iter()
+        .map(|title| {
+            format!(
+                r#"{{"start":{},"end":{},"text":"{}","step":{},"steps":{steps}}}"#,
+                title.start,
+                title.end,
+                escape(&title.text),
+                title.step
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"width":{},"height":{height},"seconds":{seconds},"fps":{FPS},"center":{},"size":{size},"titles":[{}]}}"#,
+        shape.size().0,
+        shape == Shape::Tall,
+        titles.join(",")
+    )
+}
+
+fn escape(text: &str) -> String {
+    text.chars()
+        .filter(|letter| !letter.is_control())
+        .flat_map(|letter| {
+            let slash = matches!(letter, '"' | '\\').then_some('\\');
+            slash.into_iter().chain([letter])
+        })
+        .collect()
 }
 
 /// Runs a command and returns everything it printed.
@@ -322,6 +576,18 @@ fn run(command: &mut Command) -> Result<String> {
 mod tests {
     use super::*;
 
+    const PRINTED: &str = "Godot\nLOOK 1.5 1\nLOOK 4.3 2\nLOOK bad\nMOMENT 2.50 45 5 down\n\
+        MOMENT 6.80 55 15 down\nMOMENT 7.00 95 big blast\nMOMENT 9.50 88 the boss\nMOMENT bad line\n";
+
+    fn take() -> Take {
+        Take {
+            clip: "a.avi".into(),
+            seconds: 12.0,
+            looks: parse_looks(PRINTED),
+            moments: parse_moments(PRINTED),
+        }
+    }
+
     #[test]
     fn reads_milestones_and_refuses_bad_lines() {
         let good = parse_milestones("v1 Grey version\n\nv2   The look\n").unwrap();
@@ -333,21 +599,50 @@ mod tests {
 
     #[test]
     fn picks_the_best_moments_that_do_not_overlap() {
-        let moments = parse_moments(
-            "Godot\nMOMENT 2.50 45 5 down\nMOMENT 6.80 55 15 down\nMOMENT 7.00 95 big blast\n\
-             MOMENT 9.50 88 the boss\nMOMENT bad line\n",
-        );
-        assert_eq!(moments.len(), 4);
-        let best: Vec<String> = best_moments(&moments).into_iter().map(|m| m.text).collect();
+        assert_eq!(take().moments.len(), 4);
+        let best: Vec<String> = best_moments(&take().moments)
+            .into_iter()
+            .map(|moment| moment.text)
+            .collect();
         assert_eq!(best, ["5 down", "big blast", "the boss"]);
         assert!(best_moments(&[]).is_empty());
     }
 
     #[test]
-    fn every_shot_has_its_own_inputs() {
-        let graph = filter(2, WIDE);
-        assert!(graph.contains("[0:v]") && graph.contains("[1:v]"));
-        assert!(graph.contains("[2:v]") && graph.contains("[3:v]"));
-        assert!(graph.ends_with("[v0][0:a][v1][2:a]concat=n=2:v=1:a=1[v][a]"));
+    fn one_shot_names_each_change_when_it_starts() {
+        let mut take = take();
+        take.moments.remove(0);
+        let titles = one_shot_titles("Last Torch", &["Boxes", "People"], &take);
+        let shown: Vec<(f32, &str, usize)> = titles
+            .iter()
+            .map(|title| (title.start, title.text.as_str(), title.step))
+            .collect();
+        assert_eq!(shown[0], (0.0, "Last Torch", 0));
+        assert_eq!(shown[1], (1.5, "Boxes", 1));
+        assert_eq!(shown[2], (4.3, "People", 2));
+        assert!(titles.windows(2).all(|pair| pair[0].end <= pair[1].start));
+    }
+
+    #[test]
+    fn joined_milestones_continue_at_the_same_second() {
+        let (shots, titles) = joined_titles(&[take(), take(), take()], &["a", "b", "c"]);
+        assert_eq!(shots.len(), 1 + 3 + 3);
+        let length = SHOT_SECONDS - BLEND_SECONDS;
+        assert_eq!(
+            [shots[1].start, shots[2].start, shots[3].start],
+            [0.0, length, 2.0 * length]
+        );
+        assert!(titles.windows(2).all(|pair| pair[0].end <= pair[1].start));
+        assert!(joined_titles(&[], &[]).0.is_empty());
+
+        let mut short = take();
+        short.seconds = 1.0;
+        let (shots, _) = joined_titles(&[take(), short], &["a", "b"]);
+        assert_eq!(shots[2].start, 0.0);
+    }
+
+    #[test]
+    fn quotes_in_a_caption_stay_valid() {
+        assert_eq!(escape("Say \"hi\" \\ \n"), r#"Say \"hi\" \\ "#);
     }
 }

@@ -79,8 +79,16 @@ Start the build itself once, not only the project.
 
 - From step 3 on, `--demo` makes the game play itself and quit. Show the best 10 to 30 seconds, and
   start with action in the first second. Use a fixed random seed. Keep it working in every version.
-- Start every version's demo in the same place with the same camera. Then the making-of video shows that
-  one place change from grey boxes to the finished look.
+- Keep the grey look. When a real model replaces a grey box, don't delete the box. Each thing knows its
+  look at every step, and one number moves it smoothly from one look to the next.
+- Add `--making-of`: one unbroken shot of the demo in which that number goes up. The same fight goes on
+  while the looks change. Example: a grey box fires at an enemy, and grows into a soldier who is still
+  firing at the same enemy. Slow the fight down during each change, and spread the change outwards from
+  the hero. Print `LOOK <second> <number of the step>` when a change starts, and add `making_of=true`
+  under `[gasarn]` in `project.godot`.
+- Frame `--making-of` for wide and tall screens. In a tall picture, keep the top third free for the title.
+- Start every version's demo in the same place with the same camera and the same movement. If a game has
+  no `--making-of`, the share tool blends the versions at the same moment.
 - Stage the demo like a trailer. Give it at least three big moments, each with its own camera: a close
   shot, a wide shot and a surprise. Example for a card game: one combo that clears the whole table.
 - When a big moment happens, print `MOMENT <second> <score from 0 to 100> <what happened>`. Count

@@ -9,7 +9,7 @@ We test the Gasarn studio process on Godot before we build our own engine.
 | [briefs/](briefs) | The game descriptions |
 | [judging/](judging/checklists.md) | What the judges look for. The building AI never sees it |
 | [trial/](trial/src/main.rs) | A Rust program that prepares a fair pair of runs |
-| [share/](share/src/main.rs) | A Rust program that makes a making-of video, which opens with the game's best moment, and a demo video from a game's git history. Needs ffmpeg |
+| [share/](share/src/main.rs) | A Rust program that makes a making-of video, in which grey boxes grow into the finished game in one shot, and a demo video. Needs ffmpeg |
 | [check.sh](check.sh) | Shows that Godot can play and take a picture without a window |
 
 ## Use it
