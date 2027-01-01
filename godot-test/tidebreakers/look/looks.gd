@@ -3,7 +3,7 @@ extends RefCounted
 # Loads a model that the sculpt program made, and gives each part its material.
 
 const THINGS := {
-	"coat": {"rough": 0.62, "grain": 0.12, "wet": 0.12, "soft": 0.15},
+	"coat": {"rough": 0.86, "weave": 2300.0, "grain": 0.20, "wet": 0.05, "soft": 0.19},
 	"lining": {"rough": 0.85, "weave": 2600.0, "soft": 0.22},
 	"knit": {"rough": 0.95, "weave": 1500.0, "grain": 0.1, "soft": 0.24},
 	"cloth": {"rough": 0.9, "weave": 3200.0, "grain": 0.06, "soft": 0.22},

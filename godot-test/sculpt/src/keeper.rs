@@ -15,7 +15,7 @@ fn on_both(p: Vec3) -> Vec3 {
 fn opening(x: f32, y: f32) -> f32 {
     let (x, y) = (x - EYE.x, y - EYE.y);
     let (x, y) = (x * 0.985 + y * 0.17, y * 0.985 - x * 0.17); // The outer corner is a little higher.
-    let top = vec2(x + 0.0012, y + 0.0072).length() - 0.0185;
+    let top = vec2(x + 0.0012, y + 0.0100).length() - 0.0191;
     let low = vec2(x - 0.0010, y - 0.0205).length() - 0.0270;
     both(top, low, 0.003)
 }
@@ -330,10 +330,10 @@ fn eyes() -> Vec<Mesh> {
             |_, _| rgb(0x6b3322),
         ));
         let brow: Vec<Vec3> = [
-            (0.0130, 0.0135),
-            (0.0260, 0.0185),
-            (0.0400, 0.0200),
-            (0.0535, 0.0135),
+            (0.0130, 0.0108),
+            (0.0260, 0.0160),
+            (0.0400, 0.0180),
+            (0.0535, 0.0122),
         ]
         .map(|(x, y)| vec3(x * side, y, front(x, y) + 0.0012))
         .to_vec();

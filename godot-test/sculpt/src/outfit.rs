@@ -176,7 +176,7 @@ fn sweater(p: Vec3) -> f32 {
         0.0470,
         0.0115,
     );
-    melt(body(p) - 0.006, melt(collar, roll, 0.008), 0.025) + ribs
+    melt(body(p) - 0.007, melt(collar, roll, 0.008), 0.025) + ribs
 }
 
 /// How far the coat is open at the front, at this height.
@@ -186,7 +186,7 @@ fn gap(y: f32) -> f32 {
 
 fn coat(p: Vec3) -> f32 {
     let folds = creases(p, vec3(0.10 * p.x.signum(), 1.10, 0.05), 0.11, 2.0);
-    let mut d = body(p) - 0.017 - folds;
+    let mut d = body(p) - 0.019 - folds;
     let front = both(p.x.abs() - gap(p.y), -p.z - 0.005, 0.01);
     d = carve(d, front, 0.006);
     d = carve(d, sphere(p, vec3(0.0, 1.50, -0.012), 0.078), 0.01);
@@ -205,7 +205,7 @@ fn cape(p: Vec3) -> f32 {
     );
     let angle = p.z.atan2(p.x);
     let wave = (angle * 9.0 + 1.3).sin() * 0.0055 * step(1.42, 1.28, p.y);
-    let solid = melt(body(p) - 0.022, arm, 0.035) - wave - (clouds(p * 11.0) - 0.5) * 0.006;
+    let solid = melt(body(p) - 0.032, arm, 0.035) - wave - (clouds(p * 11.0) - 0.5) * 0.006;
     let shell = solid.max(-(solid + 0.0075));
     let hem = 1.262 + 0.02 * (angle * 2.0).cos() + 0.055 * step(0.10, 0.22, q.x) * 0.8;
     let mut d = both(shell, hem - p.y, 0.005);
@@ -370,7 +370,7 @@ fn belt(p: Vec3) -> f32 {
 fn strap(p: Vec3) -> f32 {
     // From the right shoulder to the left hip, over the coat.
     let n = vec3(0.64, 0.77, 0.0);
-    let d = (body(p) - 0.0345).abs() - 0.0028;
+    let d = (body(p) - 0.043).abs() - 0.0028;
     both(
         both(d, (p - vec3(0.0, 1.235, 0.0)).dot(n).abs() - 0.016, 0.003),
         1.095 - p.y,
@@ -633,10 +633,13 @@ pub fn outfit() -> Vec<(Mesh, Vec<&'static str>)> {
             0.5 + 0.5 * (p.x * 620.0).sin(),
         )
     };
-    all.push((
-        skin("knit", &sweater, low, high, 0.0026, &knit),
-        trunk.clone(),
-    ));
+    let mut shirt = skin("knit", &sweater, low, high, 0.0026, &knit);
+    // What the coat always hides is taken away, so that it can't come through when she moves.
+    let hidden: Vec<bool> = shirt.points.iter().map(|p| coat(*p) < -0.004).collect();
+    shirt
+        .faces
+        .retain(|f| !f.iter().all(|i| hidden[*i as usize]));
+    all.push((shirt, trunk.clone()));
     let paint = |p: Vec3, n: Vec3| {
         let worn = clouds(p * vec3(16.0, 7.0, 16.0));
         let c = blend(rgb(COAT), rgb(0x94590f), 0.55 * step(0.45, 0.8, worn));

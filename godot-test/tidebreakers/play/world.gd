@@ -11,6 +11,7 @@ var crab := Bellcrab.new()
 var camera := Camera3D.new()
 var air := Environment.new()
 var sky := ShaderMaterial.new()
+var ground_look := ShaderMaterial.new()
 var bolt_light := DirectionalLight3D.new()
 var beam := Node3D.new()
 var face_light := OmniLight3D.new()
@@ -72,7 +73,7 @@ func _make_air() -> void:
 	air.background_mode = Environment.BG_SKY
 	air.sky = Sky.new()
 	air.sky.sky_material = sky
-	air.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	air.sky.process_mode = Sky.PROCESS_MODE_REALTIME # The clouds move, so the cheap way is a must.
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	air.ambient_light_energy = 1.0
 	air.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -80,7 +81,7 @@ func _make_air() -> void:
 	air.ssao_enabled = true
 	air.ssao_radius = 0.5
 	air.ssr_enabled = true
-	air.ssr_max_steps = 48
+	air.ssr_max_steps = 24
 	air.glow_enabled = true
 	air.glow_intensity = 0.55
 	air.glow_bloom = 0.03
@@ -95,14 +96,15 @@ func _make_air() -> void:
 	world.environment = air
 	add_child(world)
 	# Cold light from the clouds, and a strong edge from behind her.
-	for light: Array in [[Vector3(-42, 148, 0), Color(0.60, 0.80, 1.0), 0.62], [Vector3(-20, -28, 0), Color(1.0, 0.70, 0.42), 0.55]]:
+	for light: Array in [[Vector3(-42, 148, 0), Color(0.74, 0.82, 1.0), 0.62], [Vector3(-20, -28, 0), Color(1.0, 0.70, 0.42), 0.55]]:
 		var sun := DirectionalLight3D.new()
 		sun.rotation_degrees = light[0]
 		sun.light_color = light[1]
 		sun.light_energy = light[2]
 		sun.shadow_enabled = true
 		sun.shadow_normal_bias = 1.4
-		sun.directional_shadow_max_distance = 30.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 16.0
 		add_child(sun)
 	bolt_light.rotation_degrees = Vector3(-35, 200, 0)
 	bolt_light.light_color = Color(0.75, 0.86, 1.0)
@@ -112,18 +114,21 @@ func _make_air() -> void:
 
 func _make_place() -> void:
 	add_child(Looks.model("res://models/pier.glb"))
-	add_child(Looks.model("res://models/city.glb"))
+	var city := Looks.model("res://models/city.glb")
+	add_child(city)
 	var behind := Looks.model("res://models/city.glb") # The same houses, seen from the other end.
 	behind.rotation_degrees.y = 168
 	behind.position = Vector3(-10, 0, -16)
 	add_child(behind)
+	for house: GeometryInstance3D in city.find_children("*", "GeometryInstance3D", true, false) + behind.find_children("*", "GeometryInstance3D", true, false):
+		house.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Too far away to see.
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(9.6, 34)
 	ground.mesh = plane
 	ground.position = Vector3(0, 0, 8)
-	ground.material_override = ShaderMaterial.new()
-	ground.material_override.shader = load("res://look/ground.gdshader")
+	ground.material_override = ground_look
+	ground_look.shader = load("res://look/ground.gdshader")
 	add_child(ground)
 	for side in [-1.0, 1.0]:
 		var edge := MeshInstance3D.new()
@@ -136,8 +141,8 @@ func _make_place() -> void:
 	var sea := MeshInstance3D.new()
 	var water := PlaneMesh.new()
 	water.size = Vector2(300, 300)
-	water.subdivide_width = 340
-	water.subdivide_depth = 340
+	water.subdivide_width = 200
+	water.subdivide_depth = 200
 	sea.mesh = water
 	sea.position = Vector3(0, -1.5, 15)
 	sea.material_override = ShaderMaterial.new()
@@ -238,8 +243,8 @@ func _blast(at: Vector3) -> void:
 	_add("spark", at, Vector3.ZERO, 0.16, 5.5, Color(3.6, 1.6, 0.45))
 	for i in 90:
 		_add("spark", at, _any() * 9.0 + Vector3.UP * 3.0, rng.randf_range(0.3, 1.1), rng.randf_range(0.015, 0.045), Color(3.8, 1.3, 0.22), {"fall": 11.0, "long": 7.0})
-	for i in 26:
-		_add("smoke", at + _any() * 0.3, _any() * 1.9 + Vector3.UP * 1.2, rng.randf_range(0.9, 2.2), 0.55, Color(0.115, 0.115, 0.125, 0.85), {"grow": 1.1, "hot": 1.0})
+	for i in 20:
+		_add("smoke", at + _any() * 0.25, _any() * 1.5 + Vector3.UP * 1.5, rng.randf_range(0.5, 1.5), 0.40, Color(0.075, 0.075, 0.085, 0.8), {"grow": 1.1, "hot": 1.0})
 	for i in 30:
 		_add("spark", at, _any() * 3.4 + Vector3.UP * 4.2, rng.randf_range(0.5, 1.0), 0.022, Color(0.34, 0.44, 0.50), {"fall": 9.0, "long": 5.0})
 
@@ -262,10 +267,17 @@ func _physics_process(delta: float) -> void:
 		_play(delta)
 	keeper.aim = look_at_point
 	_move_shells(delta)
+	var feet: Array[Vector4] = []
+	for foot in crab.feet:
+		feet.append(Vector4(foot.x, foot.y, foot.z, 0.30))
+	for side in ["l", "r"]:
+		var ankle := keeper.global_transform * keeper.rig.at("foot." + side).origin
+		feet.append(Vector4(ankle.x, ankle.y - 0.09, ankle.z + 0.05, 0.22))
+	ground_look.set_shader_parameter("feet", feet)
 	_move_bits(delta)
 	beam.rotation = Vector3(0.05, clock * 0.55 + 2.2, 0)
 	if rng.randf() < delta * 0.16 or _once("bolt", 7.9) or _once("bolt2", 4.3):
-		bolt = 1.0
+		bolt = 0.5
 	bolt = maxf(bolt - delta * 2.4, 0.0)
 	var flicker := bolt * (0.6 + 0.4 * sin(clock * 70.0))
 	sky.set_shader_parameter("bolt", flicker)

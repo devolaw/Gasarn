@@ -10,6 +10,7 @@ godot="$("$here/../setup_godot.sh" | tail -n 1)"
 cd "$here"
 if [[ ! -f models/keeper.glb ]]; then
 	mkdir -p models
+	touch models/.gdignore # The game reads the models itself, so Godot must not import them.
 	cargo run --quiet --release --manifest-path ../sculpt/Cargo.toml -- models
 fi
 [[ -d .godot ]] || "$godot" --headless --path . --import

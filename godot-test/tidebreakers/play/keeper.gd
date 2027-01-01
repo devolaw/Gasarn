@@ -70,17 +70,17 @@ func pose(delta: float) -> void:
 	var target := to_local(aim)
 	var way := (target - Vector3(-0.1, 1.4 - low * 0.55, 0.1)).normalized()
 	way = way.lerp(Vector3(0.25, -0.75, 0.6).normalized(), low * 0.55).normalized()
-	way = way.lerp(Vector3(0.62, -0.42, 0.66).normalized(), 1.0 - ready_to_shoot).normalized()
+	way = way.lerp(Vector3(0.85, -0.30, 0.40).normalized(), 1.0 - ready_to_shoot).normalized()
 	var yaw := atan2(way.x, way.z)
 	var pitch := asin(clampf(way.y, -1.0, 1.0))
 	rig.start()
 	# Hips sink and turn sideways, as a person stands who holds a heavy rifle.
-	var side := lerpf(0.10, 0.50, ready_to_shoot)
+	var side := lerpf(0.10, 0.72, ready_to_shoot)
 	var hips := Transform3D(Basis(Vector3.UP, yaw * 0.5 - side) * Basis(Vector3.RIGHT, 0.10 + 0.25 * low),
 			Vector3(-0.01, 0.96 - 0.045 - low * 0.46 + breath * 0.003, -0.02 - push * 0.015 - low * 0.06))
 	rig.place("hips", hips)
-	rig.turn("spine", Basis(Vector3.UP, side * 0.2) * Basis(Vector3.RIGHT, 0.06 + 0.16 * low + breath * 0.006 - push * 0.05))
-	rig.turn("chest", Basis(Vector3.UP, side * 0.2 + yaw * 0.15) * Basis(Vector3.RIGHT, 0.04 + 0.14 * low - pitch * 0.25 + breath * 0.010 - push * 0.07))
+	rig.turn("spine", Basis(Vector3.UP, side * 0.05) * Basis(Vector3.RIGHT, 0.06 + 0.16 * low + breath * 0.006 - push * 0.05))
+	rig.turn("chest", Basis(Vector3.UP, side * 0.05 + yaw * 0.15) * Basis(Vector3.RIGHT, 0.04 + 0.14 * low - pitch * 0.25 + breath * 0.010 - push * 0.07))
 	# Feet stay on the ground.
 	for foot: Array in [["l", 1.0, Vector3(0.17, 0.092, 0.20), 0.15], ["r", -1.0, Vector3(-0.20, 0.092, -0.24), -0.75]]:
 		var name: String = foot[0]
@@ -96,11 +96,11 @@ func pose(delta: float) -> void:
 	forward = forward * Basis(Vector3.BACK, 0.10)
 	var butt := Vector3(0.0, 0.020, -0.335)
 	var hold := shoulder + way * (-0.045 * push) + Vector3(0, 0.004 * breath, 0)
-	hold += Vector3(0.05, -0.20, 0.10) * (1.0 - ready_to_shoot) + Vector3(0.05, -0.08, 0.02) * low
+	hold += Vector3(-0.32, -0.14, -0.01) * (1.0 - ready_to_shoot) + Vector3(0.05, -0.08, 0.02) * low
 	forward = forward * Basis(Vector3.RIGHT, -0.055 * push)
 	rifle.transform = Transform3D(forward, hold - forward * butt)
 	_hold("r", -1.0, rifle.transform * Vector3(0, -0.030, -0.022), forward * Vector3(0, 0.95, 0.30), forward * Vector3(1, 0, 0), Vector3(-0.9, -0.62, -0.25))
-	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.300), forward * Vector3(0.10, 0, 1), forward * Vector3(-0.25, 1, 0), Vector3(0.55, -0.9, 0.05))
+	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.265), forward * Vector3(0.10, 0, 1), forward * Vector3(-0.25, 1, 0), Vector3(0.55, -0.9, 0.05))
 	# She looks along the rifle, or at something else.
 	var look := way
 	if head_to != Vector3.INF:
@@ -140,13 +140,14 @@ func _hold(side: String, x: float, place: Vector3, along: Vector3, palm: Vector3
 # Keeps the coat and the braid out of her legs and back.
 func _outside(p: Vector3) -> Vector3:
 	for side in ["l", "r"]:
-		var hip := rig.at("thigh." + side).origin
-		var knee := rig.at("shin." + side).origin
-		var t := clampf((p - hip).dot(knee - hip) / (knee - hip).length_squared(), 0.0, 1.0)
-		var near := hip.lerp(knee, t)
-		var far := p.distance_to(near)
-		if far < 0.118:
-			p = near + (p - near).normalized() * 0.118
+		var joints := [rig.at("thigh." + side).origin, rig.at("shin." + side).origin, rig.at("foot." + side).origin]
+		for i in 2:
+			var thick := 0.136 if i == 0 else 0.105
+			var bone: Vector3 = joints[i + 1] - joints[i]
+			var t := clampf((p - joints[i]).dot(bone) / bone.length_squared(), 0.0, 1.0)
+			var near: Vector3 = joints[i] + bone * t
+			if p.distance_to(near) < thick:
+				p = near + (p - near).normalized() * thick
 	# Her back: the axis of the body, moved a little to the front.
 	var base := rig.at("spine") * (rig.rest[rig.ids["spine"]].affine_inverse() * Vector3(0, 1.0, 0.0))
 	var top := rig.at("chest") * (rig.rest[rig.ids["chest"]].affine_inverse() * Vector3(0, 1.44, -0.02))

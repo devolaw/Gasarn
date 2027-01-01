@@ -33,6 +33,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = clamp(mix(rough, 0.16, wet) + (fine - 0.5) * 0.25, 0.06, 1.0);
 	METALLIC = metal;
+	SPECULAR = mix(0.5, 0.2, smoothstep(0.6, 0.85, rough));
 	EMISSION = COLOR.rgb * glow;
 }
 

@@ -1,6 +1,7 @@
 shader_type spatial;
 #include "light.gdshaderinc"
 // Old wet paving with pools of rain.
+uniform vec4 feet[6]; // Where feet press on the stone, with their width.
 varying vec3 world;
 
 void vertex() {
@@ -46,4 +47,13 @@ void fragment() {
 	ALBEDO = mix(color, vec3(0.012, 0.018, 0.022), pool * 0.85);
 	ROUGHNESS = mix(0.36 + 0.25 * clouds(p * 9.0), 0.045, pool);
 	SPECULAR = mix(0.5, 0.65, pool);
+	float free = 1.0;
+	for (int i = 0; i < 6; i++) {
+		float far = length(p - feet[i].xz) / max(feet[i].w, 0.01);
+		free *= 1.0 - 0.85 * exp(-far * far * 3.0) * smoothstep(0.35, 0.0, feet[i].y);
+	}
+	ALBEDO *= free;
+	AO = free;
+	AO_LIGHT_AFFECT = 0.8;
+	SPECULAR *= free;
 }
