@@ -14,10 +14,10 @@ We test the Gasarn studio process on Godot before we build our own engine.
 ## Use it
 
 ```bash
-./check.sh                      # needs curl, unzip and xvfb-run
+./check.sh                      # Linux or macOS. Needs curl and unzip, and on Linux also xvfb-run
 cargo test --manifest-path trial/Cargo.toml
 cargo run --manifest-path trial/Cargo.toml -- zombie-island /tmp/pair-1 "$(./setup_godot.sh)" 25 opus
 ```
 
 The last command makes two folders, `blue` and `red`, and prints how to start each run. It does not
-start the AI or spend money.
+start the AI or spend money. Run the printed commands on a computer where Claude Code is signed in.

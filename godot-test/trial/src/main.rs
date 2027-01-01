@@ -42,7 +42,14 @@ fn prepare(
     studio_is_blue: bool,
 ) -> Result<(), Box<dyn Error>> {
     let brief = fs::read_to_string(kit.join("briefs").join(format!("{brief}.md")))?;
-    let tools = fs::read_to_string(kit.join("TOOLS.md"))?.replace("GODOT_PATH", godot);
+    let screen = if cfg!(target_os = "macos") {
+        ""
+    } else {
+        "xvfb-run -a "
+    };
+    let tools = fs::read_to_string(kit.join("TOOLS.md"))?
+        .replace("GODOT_PATH", godot)
+        .replace("SCREEN", screen);
     // create_dir fails if the folder exists, so an old run is never overwritten.
     fs::create_dir(out)?;
     for name in ["blue", "red"] {
@@ -104,7 +111,7 @@ mod tests {
                 assert_eq!(read("blue/TASK.md"), read("red/TASK.md"));
                 let plain = read(&format!("{without}/CLAUDE.md"));
                 let studio = read(&format!("{with}/CLAUDE.md"));
-                assert!(plain.contains("/bin/godot"));
+                assert!(plain.contains("/bin/godot") && !plain.contains("SCREEN"));
                 assert!(studio.starts_with(&plain) && studio.len() > plain.len());
                 assert!(out.join(with).join("studio/know-how/common.md").exists());
                 assert!(!out.join(without).join("studio").exists());
