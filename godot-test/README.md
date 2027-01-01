@@ -1,0 +1,23 @@
+# Godot test
+
+We test the Gasarn studio process on Godot before we build our own engine.
+
+| Path | What it is |
+| --- | --- |
+| [studio/](studio/STUDIO.md) | The process that the AI follows, and the know-how for each type of game |
+| [TEST_PLAN.md](TEST_PLAN.md) | How we compare games made with and without it |
+| [briefs/](briefs) | The game descriptions |
+| [judging/](judging/checklists.md) | What the judges look for. The building AI never sees it |
+| [trial/](trial/src/main.rs) | A Rust program that prepares a fair pair of runs |
+| [check.sh](check.sh) | Shows that Godot can play and take a picture without a window |
+
+## Use it
+
+```bash
+./check.sh                      # needs curl, unzip and xvfb-run
+cargo test --manifest-path trial/Cargo.toml
+cargo run --manifest-path trial/Cargo.toml -- zombie-island /tmp/pair-1 "$(./setup_godot.sh)" 25 opus
+```
+
+The last command makes two folders, `blue` and `red`, and prints how to start each run. It does not
+start the AI or spend money.
