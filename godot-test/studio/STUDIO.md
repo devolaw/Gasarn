@@ -18,6 +18,8 @@ Use guided mode unless the user or the task says one-off.
 - `design/style.md`: colours, shapes, scale, light and sound. Written at step 4.
 - `design/progress.md`: the current step, what is confirmed, and what is left.
 
+- `design/milestones.txt`: one line for each milestone, `<git tag> <caption>`, for the share videos.
+
 Read them again at the start of each step. Commit to git after each finished piece of work.
 
 ## 1. Describe
@@ -72,6 +74,15 @@ Keep 25% of the budget for step 7. When the rest is used up, stop adding and cut
 Play the whole game from start to end as a new player, a good player and a careless player. Fix what
 blocks, confuses or bores them, in that order. Then fix balance, speed and loading, and make a build.
 Start the build itself once, not only the project.
+
+## Videos and pictures to share
+
+- From step 3 on, `--demo` makes the game play itself and quit. Show the best 10 to 30 seconds, and
+  start with action in the first second. Use a fixed random seed. Keep it working in every version.
+- At the end of steps 3 to 7, tag the version in git and add a line to `design/milestones.txt`. Use the
+  user's own words as the caption when they fit. Example: `look "Make the soldier older"`
+- Show the newest clip at each pause.
+- Never post anything. The user decides what to share and where.
 
 ## Confirmed work
 

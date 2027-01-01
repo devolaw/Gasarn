@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+
+config/name="Gasarn caption"
+run/main_scene="res://main.tscn"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=200
+window/per_pixel_transparency/allowed=true
+window/size/transparent=true
+
+[rendering]
+
+viewport/transparent_background=true
