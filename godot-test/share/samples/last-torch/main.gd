@@ -1,13 +1,6 @@
 extends Node3D
-# "Last Torch": one staged fight that can show every step of its own making. It tests the share videos.
-#
-#   --demo       plays the fight as it looks now, then quits
-#   --making-of  plays the same fight in one unbroken shot, while grey boxes grow into people and
-#                day turns into night, then quits
-#
-# Both print what the share tool needs, in seconds of the video:
-#   LOOK <second> <step>                              the game starts to change into this step
-#   MOMENT <second> <score from 0 to 100> <what happened>
+# "Last Torch": one staged 3D fight that can show every step of its own making. It tests the share
+# videos. Boxes grow into people, and then day turns into night. See kit/making_of.gd.
 
 const STEP := 3 # The newest step of this version: 1 = grey boxes, 2 = characters, 3 = night.
 const ISLAND := 15.0
@@ -15,16 +8,12 @@ const HUT := Vector3(-6.4, 0, -4.6)
 const BARREL := Vector3(3.5, 0, -3.9)
 const FIRE := Vector3(-3.9, 0, -1.7)
 # Moments of the fight, in game seconds.
-const BLAST := 9.0
-const BOSS := 10.7
-const FINISH := 13.2
+const BLAST := 11.4
+const BOSS := 13.1
+const FINISH := 16.3
 
-var making_of := "--making-of" in OS.get_cmdline_user_args()
+var show := MakingOf.new(STEP)
 var rng := RandomNumberGenerator.new()
-var clock := 0.0 # Seconds of video. It runs on while the fight goes into slow motion.
-var time := 0.0 # Seconds of the fight.
-var look := 1.0 # 1 = boxes, 2 = day, 3 = night. Everything in between is a change.
-var announced := 0
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var air := Environment.new()
@@ -44,8 +33,7 @@ var flinch := 0.0
 var shake := 0.0
 var blasted := false
 var landed := false
-var sounds: Dictionary = {}
-var music: Array[AudioStreamPlayer] = []
+var synth := Synth.new()
 
 
 func _ready() -> void:
@@ -78,72 +66,36 @@ func _ready() -> void:
 	add_child(flash)
 	add_child(camera)
 	_make_sounds()
+	show.on_change = func(step: int) -> void: synth.play("change", 1.5 if step == 1 else 1.0)
 	_set_look()
 
 
 func _physics_process(delta: float) -> void:
-	clock += delta
-	if making_of:
-		_follow_script(delta)
-	else:
-		look = STEP
-		time += delta
+	var game_delta := show.advance(delta)
 	_set_look()
 	_move_hero(delta)
 	_move_brute()
 	for zombie in zombies:
-		_move_zombie(zombie, delta)
-	if time >= next_shot and time < BLAST - 0.05:
+		_move_zombie(zombie, game_delta)
+	if show.time >= next_shot and show.time < BLAST - 0.05:
 		_shoot()
-	if time >= BLAST and not blasted:
+	if show.time >= BLAST and not blasted:
 		_explode()
-	if time >= BOSS:
+	if show.time >= BOSS:
 		_move_boss()
-	_move_bits(delta * _speed())
+	_move_bits(game_delta)
 	recoil = maxf(recoil - delta * 6.0, 0.0)
 	flinch = maxf(flinch - delta * 4.0, 0.0)
 	shake = maxf(shake - delta * 1.2, 0.0)
 	flash.light_energy = maxf(flash.light_energy - delta * 75.0, 0.0)
 	_move_camera()
-	if time >= FINISH and (making_of or "--demo" in OS.get_cmdline_user_args()):
+	if show.ended(FINISH):
 		get_tree().quit()
 
 
-# The making-of: when each change starts, and how long it takes. The fight slows down for it.
-
-const CHANGES := [
-	{"at": 1.5, "long": 0.9, "from": 3.0, "to": 1.0}, # The finished game falls back into boxes.
-	{"at": 4.2, "long": 3.0, "from": 1.0, "to": 2.0},
-	{"at": 9.0, "long": 3.0, "from": 2.0, "to": 3.0},
-]
-
-
-func _follow_script(delta: float) -> void:
-	look = CHANGES[0].from
-	for i in CHANGES.size():
-		var change: Dictionary = CHANGES[i]
-		if clock >= change.at:
-			look = lerpf(change.from, change.to, minf((clock - change.at) / change.long, 1.0))
-			if announced == i:
-				announced += 1
-				print("LOOK %.2f %d" % [clock, change.to])
-				_play("change", 1.0 if i > 0 else 1.5)
-	time += delta * _speed()
-
-
-func _speed() -> float:
-	if not making_of:
-		return 1.0
-	var slow := 0.0
-	for change: Dictionary in CHANGES:
-		var middle: float = change.at + change.long * 0.5
-		slow = maxf(slow, 1.0 - smoothstep(change.long * 0.35, change.long * 0.7, absf(clock - middle)))
-	return lerpf(1.0, 0.4, slow)
-
-
 func _set_look() -> void:
-	var changed := clampf(look - 1.0, 0.0, 1.0)
-	var night := clampf(look - 2.0, 0.0, 1.0)
+	var changed := show.part(1)
+	var night := show.part(2)
 	RenderingServer.global_shader_parameter_set("wave_look", changed)
 	RenderingServer.global_shader_parameter_set("wave_night", night)
 	if hero:
@@ -160,33 +112,30 @@ func _set_look() -> void:
 	air.fog_density = lerpf(0.004, 0.016, soft)
 	air.volumetric_fog_density = 0.02 * soft
 	air.glow_intensity = lerpf(0.3, 0.95, soft)
-	fire.light_energy = (3.4 + sin(clock * 17.0) * 0.5 + sin(clock * 29.0) * 0.4) * changed * lerpf(0.4, 1.0, soft)
+	fire.light_energy = (3.4 + sin(show.clock * 17.0) * 0.5 + sin(show.clock * 29.0) * 0.4) * changed * lerpf(0.4, 1.0, soft)
 	for i in flames.size():
-		flames[i].scale = Vector3.ONE * lerpf(1.0, 0.85 + 0.3 * sin(clock * (11.0 + i * 1.7) + i), changed)
-	for i in music.size():
-		var loud: float = [1.0, changed, night][i]
-		music[i].volume_db = linear_to_db(maxf(loud, 0.001)) - 7.0
+		flames[i].scale = Vector3.ONE * lerpf(1.0, 0.85 + 0.3 * sin(show.clock * (11.0 + i * 1.7) + i), changed)
+	synth.mix(show.look)
 
 
 # How far one body has changed, the same sum as in shape.gdshader.
-func _passed(wave: float, at: Vector3) -> float:
-	var away := minf(Vector2(at.x - hero.position.x, at.z - hero.position.z).length(), 16.0)
-	return smoothstep(0.0, 1.0, wave * 2.0 - away / 16.0)
+func _passed(step: int, at: Vector3) -> float:
+	return show.passed(step, Vector2(at.x - hero.position.x, at.z - hero.position.z).length() / 16.0)
 
 
 # The fight.
 
 func _move_hero(delta: float) -> void:
-	hero.position = Vector3(-0.5 + sin(time * 0.5) * 0.35, 0, 1.2 + time * 0.16)
+	hero.position = Vector3(-0.5 + sin(show.time * 0.5) * 0.35, 0, 1.2 + show.time * 0.13)
 	var target := brute.position
-	if time > BLAST - 0.5:
+	if show.time > BLAST - 0.5:
 		target = BARREL
-	if time > BOSS - 0.2:
+	if show.time > BOSS - 0.2:
 		target = boss.position
 	var angle := atan2(hero.position.x - target.x, hero.position.z - target.z)
-	hero.rotation.y = angle if clock < 0.1 else lerp_angle(hero.rotation.y, angle, minf(delta * 9.0, 1.0))
-	var alive := _passed(clampf(look - 1.0, 0.0, 1.0), hero.position)
-	_pose_walk(hero, -time * 5.0 if time < BLAST else 0.0, 0.42, alive)
+	hero.rotation.y = angle if show.clock < 0.1 else lerp_angle(hero.rotation.y, angle, minf(delta * 9.0, 1.0))
+	var alive := _passed(1, hero.position)
+	_pose_walk(hero, -show.time * 5.0 if show.time < BLAST else 0.0, 0.42, alive)
 	hero.get_node("ArmL").rotation = Vector3(1.28 - recoil * 0.2, -0.5, 0) * alive
 	hero.get_node("ArmR").rotation = Vector3(0.95 - recoil * 0.25, 0.12, 0) * alive
 	hero.get_node("ArmL/Low").rotation.x = 0.25 * alive
@@ -198,11 +147,11 @@ func _move_hero(delta: float) -> void:
 func _move_brute() -> void:
 	if not brute.visible:
 		return
-	var walked := minf(time, BLAST) / BLAST
+	var walked := minf(show.time, BLAST) / BLAST
 	brute.position = Vector3(lerpf(2.1, 2.0, walked), 0, lerpf(-5.4, -2.7, walked) - flinch * 0.15)
 	var way := hero.position - brute.position
-	brute.rotation = Vector3(flinch * 0.16, atan2(-way.x, -way.z), sin(time * 2.6) * 0.06)
-	_pose_zombie(brute, time * 2.6, 0.5)
+	brute.rotation = Vector3(flinch * 0.16, atan2(-way.x, -way.z), sin(show.time * 2.6) * 0.06)
+	_pose_zombie(brute, show.time * 2.6, 0.5)
 
 
 func _add_zombie(i: int) -> void:
@@ -224,20 +173,20 @@ func _move_zombie(zombie: Dictionary, delta: float) -> void:
 	var body: Node3D = zombie.node
 	var way := hero.position - body.position
 	way.y = 0.0
-	var step: Vector3 = way.normalized() * zombie.speed * delta * _speed()
+	var step: Vector3 = way.normalized() * zombie.speed * delta
 	body.position += step
 	if Vector2(body.position.x - HUT.x, body.position.z - HUT.z).length() < 2.9: # Walk around the hut.
 		body.position += Vector3(body.position.x - HUT.x, 0, body.position.z - HUT.z).normalized() * 0.03
 	if not zombie.early:
-		var risen := _passed(clampf(look - 2.0, 0.0, 1.0), body.position)
+		var risen := _passed(2, body.position)
 		body.visible = risen > 0.01
 		body.position.y = -2.1 * (1.0 - risen)
-	body.rotation = Vector3(0, atan2(-way.x, -way.z), sin(time * 2.2 + zombie.phase) * 0.09)
-	_pose_zombie(body, time * 4.0 + zombie.phase, 0.4)
+	body.rotation = Vector3(0, atan2(-way.x, -way.z), sin(show.time * 2.2 + zombie.phase) * 0.09)
+	_pose_zombie(body, show.time * 4.0 + zombie.phase, 0.4)
 
 
 func _pose_zombie(body: Node3D, phase: float, width: float) -> void:
-	var alive := _passed(clampf(look - 1.0, 0.0, 1.0), body.position)
+	var alive := _passed(1, body.position)
 	_pose_walk(body, phase, width, alive)
 	body.get_node("ArmL").rotation = Vector3(1.35 + sin(phase * 0.7) * 0.12, 0.1, 0) * alive
 	body.get_node("ArmR").rotation = Vector3(1.15 + cos(phase * 0.8) * 0.14, -0.1, 0) * alive
@@ -259,10 +208,10 @@ func _shoot() -> void:
 	recoil = 1.0
 	var from: Vector3 = hero.to_global(Vector3(0.1, 1.33, -1.12))
 	var to := brute.position + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(1.7, 2.3), 0.4)
-	if time > BLAST - 0.32:
+	if show.time > BLAST - 0.32:
 		to = BARREL + Vector3(0, 0.7, 0)
 	flash.position = from
-	flash.light_energy = lerpf(3.0, 9.0, clampf(look - 1.0, 0.0, 2.0) * 0.5)
+	flash.light_energy = lerpf(3.0, 9.0, clampf(show.look - 1.0, 0.0, 2.0) * 0.5)
 	shake = maxf(shake, 0.13)
 	var way := (to - from).normalized()
 	_burst(from, 6, Color(1.0, 0.72, 0.25), 5.0, 0.06, 0.16, way)
@@ -272,7 +221,7 @@ func _shoot() -> void:
 			"shrink": false})
 	flinch = 1.0
 	_burst(to, 7, Color(0.36, 0.72, 0.2), 3.4, 0.085, 0.6, -way)
-	_play("shot", rng.randf_range(0.94, 1.06) * lerpf(0.6, 1.0, _speed()))
+	synth.play("shot", rng.randf_range(0.94, 1.06) * lerpf(0.6, 1.0, show.speed()))
 
 
 func _explode() -> void:
@@ -305,18 +254,18 @@ func _explode() -> void:
 			body.queue_free()
 			zombies.remove_at(i)
 			hit += 1
-	_play("blast", 1.0)
-	_moment(95, "One barrel, %d zombies" % hit)
+	synth.play("blast", 1.0)
+	show.moment(95, "One barrel, %d zombies" % hit)
 
 
 func _move_boss() -> void:
-	var fall := minf((time - BOSS) / 0.4, 1.0)
+	var fall := minf((show.time - BOSS) / 0.4, 1.0)
 	boss.visible = true
 	boss.position = Vector3(1.6, 15.0 * (1.0 - fall * fall), -7.0)
 	var way := hero.position - boss.position
 	boss.rotation.y = atan2(-way.x, -way.z)
 	_pose_zombie(boss, 0.0, 0.0)
-	var roar := smoothstep(0.55, 1.0, time - BOSS)
+	var roar := smoothstep(0.55, 1.0, show.time - BOSS)
 	for side in ["ArmL", "ArmR"]:
 		boss.get_node(side).rotation = Vector3(lerpf(0.5, 2.5, roar), 0, lerpf(0.25, 0.55, roar) * (1.0 if side == "ArmR" else -1.0))
 	boss.get_node("Head").rotation.x = 0.35 * roar
@@ -324,49 +273,45 @@ func _move_boss() -> void:
 		landed = true
 		shake = 0.95
 		_burst(boss.position + Vector3(0, 0.3, 0), 90, Color(0.3, 0.26, 0.2), 10.0, 0.32, 1.3, Vector3.ZERO)
-		_play("land", 1.0)
-		_play("roar", 1.0)
-		_moment(88, "Then the boss lands")
+		synth.play("land", 1.0)
+		synth.play("roar", 1.0)
+		show.moment(88, "Then the boss lands")
 
 
 # One camera move from start to end, without a cut. Each row: fight second, where the camera is and
 # where it looks, seen from a point between the hero and the brute.
 const PATH := [
 	[0.0, Vector3(-3.0, 1.9, 6.4), Vector3(0.1, 1.25, 0.0)],
-	[1.4, Vector3(-4.3, 1.7, 4.3), Vector3(0.1, 1.15, 0.3)],
-	[3.2, Vector3(-4.5, 1.5, 2.8), Vector3(0.1, 1.1, 0.5)],
-	[4.9, Vector3(-3.6, 1.7, 4.6), Vector3(0.1, 1.15, 0.3)],
-	[6.2, Vector3(1.0, 2.1, 7.0), Vector3(0.2, 1.3, -0.3)],
-	[7.6, Vector3(3.3, 1.7, 5.9), Vector3(0.1, 1.3, 0.4)],
-	[8.8, Vector3(1.2, 2.5, 8.6), Vector3(0.7, 1.5, -1.0)],
-	[10.2, Vector3(1.9, 1.9, 8.4), Vector3(0.6, 1.9, -1.0)],
-	[11.2, Vector3(2.3, 1.1, 7.4), Vector3(0.3, 3.1, -3.0)],
-	[13.3, Vector3(2.0, 1.0, 6.9), Vector3(0.3, 3.2, -3.0)],
+	[3.7, Vector3(-4.3, 1.7, 4.3), Vector3(0.1, 1.15, 0.3)],
+	[5.5, Vector3(-4.5, 1.5, 2.8), Vector3(0.1, 1.1, 0.5)],
+	[7.2, Vector3(-3.6, 1.7, 4.6), Vector3(0.1, 1.15, 0.3)],
+	[8.5, Vector3(1.0, 2.1, 7.0), Vector3(0.2, 1.3, -0.3)],
+	[9.9, Vector3(3.3, 1.7, 5.9), Vector3(0.1, 1.3, 0.4)],
+	[11.1, Vector3(1.2, 2.5, 8.6), Vector3(0.7, 1.5, -1.0)],
+	[12.5, Vector3(1.9, 1.9, 8.4), Vector3(0.6, 1.9, -1.0)],
+	[13.5, Vector3(2.3, 1.1, 7.4), Vector3(0.3, 3.1, -3.0)],
+	[15.6, Vector3(2.0, 1.0, 6.9), Vector3(0.3, 3.2, -3.0)],
 ]
 
 
 func _move_camera() -> void:
 	var i := 0
-	while i < PATH.size() - 2 and time >= PATH[i + 1][0]:
+	while i < PATH.size() - 2 and show.time >= PATH[i + 1][0]:
 		i += 1
 	var before: Array = PATH[maxi(i - 1, 0)]
 	var after: Array = PATH[mini(i + 2, PATH.size() - 1)]
-	var part: float = clampf((time - PATH[i][0]) / (PATH[i + 1][0] - PATH[i][0]), 0.0, 1.0)
+	var part: float = clampf((show.time - PATH[i][0]) / (PATH[i + 1][0] - PATH[i][0]), 0.0, 1.0)
 	var at: Vector3 = PATH[i][1].cubic_interpolate(PATH[i + 1][1], before[1], after[1], part)
 	var target: Vector3 = PATH[i][2].cubic_interpolate(PATH[i + 1][2], before[2], after[2], part)
-	var middle := Vector3(0.5, 0, lerpf(-2.0, 0.0, minf(time / BLAST, 1.0)))
+	var middle := Vector3(0.5, 0, lerpf(-2.0, 0.0, minf(show.time / BLAST, 1.0)))
 	var shape := get_viewport().get_visible_rect().size
 	camera.fov = 48.0
 	if shape.y > shape.x: # A tall picture sees less to the sides, so look along the line of fire.
 		at = Vector3(minf(at.x * 0.08, 0.0), at.y * 0.5 + 0.7, maxf(at.z, 4.6) * 0.5 + 4.3)
 		target = Vector3(at.x - 0.1, target.y + 1.4, target.z)
 		camera.fov = 62.0
-	var push := Vector3(sin(clock * 71.0), sin(clock * 83.0), sin(clock * 97.0)) * shake * shake * 0.3
+	var push := Vector3(sin(show.clock * 71.0), sin(show.clock * 83.0), sin(show.clock * 97.0)) * shake * shake * 0.3
 	camera.look_at_from_position(middle + at + push, middle + target + push * 0.5)
-
-
-func _moment(score: int, text: String) -> void:
-	print("MOMENT %.2f %d %s" % [clock, score, text])
 
 
 # The world.
@@ -604,7 +549,7 @@ func _paint(color: Color, grey: float) -> ShaderMaterial:
 
 func _bit(at: Vector3, size: Vector3, color: Color, glow: float) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	if look < 1.5 or size.z != size.x:
+	if show.look < 1.5 or size.z != size.x:
 		node.mesh = BoxMesh.new()
 		node.mesh.size = size
 	else:
@@ -614,12 +559,12 @@ func _bit(at: Vector3, size: Vector3, color: Color, glow: float) -> MeshInstance
 		node.mesh.radial_segments = 12
 		node.mesh.rings = 6
 	var paint := StandardMaterial3D.new()
-	paint.albedo_color = color if look >= 1.3 else Color(0.85, 0.85, 0.85).lerp(Color(0.25, 0.25, 0.25), 0.0 if glow > 0.0 else 1.0)
+	paint.albedo_color = color if show.look >= 1.3 else Color(0.85, 0.85, 0.85).lerp(Color(0.25, 0.25, 0.25), 0.0 if glow > 0.0 else 1.0)
 	paint.roughness = 1.0
 	if glow > 0.0:
 		paint.emission_enabled = true
 		paint.emission = paint.albedo_color
-		paint.emission_energy_multiplier = glow if look >= 1.3 else 0.6
+		paint.emission_energy_multiplier = glow if show.look >= 1.3 else 0.6
 	node.material_override = paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
@@ -636,7 +581,7 @@ func _burst(at: Vector3, count: int, color: Color, speed: float, size: float, li
 
 
 func _move_bits(delta: float) -> void:
-	if look > 1.8 and rng.randf() < 0.35: # Embers from the camp fire.
+	if show.look > 1.8 and rng.randf() < 0.35: # Embers from the camp fire.
 		_burst(FIRE + Vector3(0, 0.8, 0), 1, Color(1.0, 0.5, 0.15), 1.2, 0.035, 1.6, Vector3.UP * 2.0)
 		bits[-1].fall = -0.6
 	for i in range(bits.size() - 1, -1, -1):
@@ -653,20 +598,17 @@ func _move_bits(delta: float) -> void:
 			bit.node.scale = Vector3.ONE * (1.0 - bit.age / bit.life)
 
 
-# Sound, made from numbers so that the sample needs no files. The music gains a layer with each step.
-
 func _make_sounds() -> void:
-	_add_sound("shot", 0.3, func(t: float) -> float:
+	add_child(synth)
+	synth.add("shot", 0.3, func(t: float) -> float:
 		return (randf_range(-1, 1) * exp(-t * 30.0) + sin(TAU * (150.0 - 250.0 * t) * t) * exp(-t * 22.0)) * 0.42)
-	_add_sound("blast", 2.2, func(t: float) -> float:
+	synth.add("blast", 2.2, func(t: float) -> float:
 		return (randf_range(-1, 1) * 0.5 * exp(-t * 3.4) + sin(TAU * (46.0 - 6.0 * t) * t) * exp(-t * 2.2)) * 0.9)
-	_add_sound("land", 1.0, func(t: float) -> float: return sin(TAU * (40.0 - 8.0 * t) * t) * exp(-t * 4.5) * 0.9)
-	_add_sound("roar", 1.9, func(t: float) -> float:
+	synth.add("land", 1.0, func(t: float) -> float: return sin(TAU * (40.0 - 8.0 * t) * t) * exp(-t * 4.5) * 0.9)
+	synth.add("roar", 1.9, func(t: float) -> float:
 		var late := maxf(t - 0.55, 0.0)
 		return tanh(sin(TAU * (74.0 - late * 16.0) * late + sin(late * 95.0) * 2.4) * 2.5) * sin(PI * late / 1.35) * 0.34)
-	_add_sound("change", 2.2, func(t: float) -> float: # A rising shimmer.
-		var tone := sin(TAU * (180.0 + 260.0 * t) * t) + sin(TAU * (271.0 + 390.0 * t) * t) * 0.6
-		return (tone * 0.1 + randf_range(-1, 1) * 0.05) * sin(PI * t / 2.2))
+	synth.add_change()
 	var kick := func(t: float) -> float:
 		var beat := fmod(t, 0.5)
 		return sin(TAU * (52.0 * beat - 34.0 * beat * beat)) * exp(-beat * 11.0) * 0.55
@@ -679,36 +621,4 @@ func _make_sounds() -> void:
 		var beat := fmod(t, 0.25)
 		return (sin(TAU * note * t) + 0.4 * sin(TAU * note * 2.0 * t)) * exp(-beat * 6.0) * 0.13
 	for layer: Callable in [kick, bass, lead]:
-		var player := AudioStreamPlayer.new()
-		player.stream = _wave(4.0, layer)
-		player.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		player.stream.loop_end = int(4.0 * 22050)
-		add_child(player)
-		player.play()
-		music.append(player)
-
-
-func _add_sound(sound_name: String, length: float, shape: Callable) -> void:
-	var player := AudioStreamPlayer.new()
-	player.stream = _wave(length, shape)
-	player.max_polyphony = 4
-	add_child(player)
-	sounds[sound_name] = player
-
-
-func _wave(length: float, shape: Callable) -> AudioStreamWAV:
-	seed(5)
-	var data := PackedByteArray()
-	data.resize(int(length * 22050) * 2)
-	for i in int(length * 22050):
-		data.encode_s16(i * 2, int(clampf(shape.call(i / 22050.0), -1.0, 1.0) * 30000))
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 22050
-	wave.data = data
-	return wave
-
-
-func _play(sound_name: String, pitch: float) -> void:
-	sounds[sound_name].pitch_scale = pitch
-	sounds[sound_name].play()
+		synth.add_layer(4.0, layer)

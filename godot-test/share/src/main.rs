@@ -4,9 +4,11 @@
 //! play itself with `--demo`. So any old version can be filmed later, and nothing has to be recorded
 //! while the AI works. This never posts anything.
 //!
-//! A game can do better and show its own making with `--making-of`: one unbroken shot of the same
-//! fight, in which the grey boxes grow into the finished things. It says so with `making_of=true` in
-//! project.godot. For other games the milestones are joined with soft changes at the same moment.
+//! A game can do better and show its own making with `--making-of`: one unbroken shot of the same play,
+//! in which the first sketch grows into the finished game (see kit/making_of.gd). It says so with
+//! `making_of=true` in project.godot. For other games the milestones are joined with soft changes.
+//!
+//! The video opens with the user's own prompt, which the game keeps in design/prompt.txt.
 use std::{
     error::Error,
     fs,
@@ -29,6 +31,9 @@ const LEAD_SECONDS: f32 = 1.2;
 const HIGHLIGHTS: usize = 3;
 /// Seconds that a title stays on the screen.
 const TITLE_SECONDS: f32 = 2.4;
+/// Seconds that the name of the game stays at the end.
+const NAME_SECONDS: f32 = 2.0;
+const PROMPT_FILE: &str = "design/prompt.txt";
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -56,12 +61,21 @@ struct Take {
 }
 
 /// Words on the screen. Step 0 has no step line above the words.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 struct Title {
     start: f32,
     end: f32,
     text: String,
     step: usize,
+    /// The user's first words, which are typed into a box.
+    prompt: bool,
+}
+
+/// What the video says apart from the milestones and the moments.
+#[derive(Default)]
+struct Words {
+    prompt: String,
+    name: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -102,18 +116,27 @@ fn main() -> Result<()> {
 
     let newest = unpack(Path::new(game), last, godot, &work.join("newest"))?;
     let settings = fs::read_to_string(newest.join("project.godot"))?;
+    let prompt = fs::read_to_string(newest.join(PROMPT_FILE)).unwrap_or_default();
+    if prompt.trim().is_empty() {
+        println!("There is no {PROMPT_FILE}, so the video can't show the user's prompt.");
+    }
+    let words = Words {
+        prompt: prompt.split_whitespace().collect::<Vec<_>>().join(" "),
+        name: game_name(&settings),
+    };
+    let on_top = has_setting(&settings, "titles_on_top=true");
     let captions: Vec<&str> = milestones.iter().map(|(_, text)| text.as_str()).collect();
     let mut demo = None;
-    if settings.lines().any(|line| line.trim() == "making_of=true") {
+    if has_setting(&settings, "making_of=true") {
         for shape in [Shape::Wide, Shape::Tall] {
             println!("Filming the making-of in one shot ({})", shape.name());
             let clip = work.join(format!("making-of-{}.avi", shape.name()));
             let take = film(&newest, shape, "--making-of", godot, &clip)?;
-            let titles = one_shot_titles(&game_name(&settings), &captions, &take);
+            let titles = one_shot_titles(&words, &captions, &take);
             let video = out.join(format!("making-of-{}.mp4", shape.name()));
             finish(
                 &take.clip,
-                shape,
+                (shape, on_top),
                 &titles,
                 captions.len(),
                 godot,
@@ -129,14 +152,14 @@ fn main() -> Result<()> {
             let clip = work.join(format!("step-{i}.avi"));
             steps.push(film(&copy, Shape::Wide, "--demo", godot, &clip)?);
         }
-        let (shots, titles) = joined_titles(&steps, &captions);
+        let (shots, titles) = joined_titles(&words, &steps, &captions);
         let joined = work.join("joined.mkv");
         join(&shots, &joined)?;
         for shape in [Shape::Wide, Shape::Tall] {
             let video = out.join(format!("making-of-{}.mp4", shape.name()));
             finish(
                 &joined,
-                shape,
+                (shape, on_top),
                 &titles,
                 captions.len(),
                 godot,
@@ -167,7 +190,15 @@ fn main() -> Result<()> {
         .collect();
     for shape in [Shape::Wide, Shape::Tall] {
         let video = out.join(format!("demo-{}.mp4", shape.name()));
-        finish(&demo.clip, shape, &titles, 0, godot, &work, &video)?;
+        finish(
+            &demo.clip,
+            (shape, on_top),
+            &titles,
+            0,
+            godot,
+            &work,
+            &video,
+        )?;
     }
     // Without moments, the cover is the start of the demo.
     let best = demo.moments.iter().max_by_key(|moment| moment.score);
@@ -224,6 +255,10 @@ fn parse_looks(output: &str) -> Vec<(f32, usize)> {
         .collect()
 }
 
+fn has_setting(settings: &str, wanted: &str) -> bool {
+    settings.lines().any(|line| line.trim() == wanted)
+}
+
 fn game_name(settings: &str) -> String {
     settings
         .lines()
@@ -253,20 +288,35 @@ fn moment_title(moment: &Moment) -> Title {
         start: moment.second,
         end: moment.second + TITLE_SECONDS - 0.4,
         text: moment.text.clone(),
-        step: 0,
+        ..Title::default()
     }
 }
 
-/// The name of the game, then each milestone when the picture changes into it, then the moments.
-fn one_shot_titles(name: &str, captions: &[&str], take: &Take) -> Vec<Title> {
+/// The prompt, or the name of the game when there is no prompt.
+fn opening(words: &Words, end: f32) -> Title {
+    let prompt = !words.prompt.is_empty();
+    Title {
+        end,
+        text: if prompt { &words.prompt } else { &words.name }.clone(),
+        prompt,
+        ..Title::default()
+    }
+}
+
+fn closing(words: &Words, end: f32) -> Title {
+    Title {
+        start: (end - NAME_SECONDS).max(0.0),
+        end,
+        text: words.name.clone(),
+        ..Title::default()
+    }
+}
+
+/// The prompt, each milestone when the picture changes into it, the moments, and the name of the game.
+fn one_shot_titles(words: &Words, captions: &[&str], take: &Take) -> Vec<Title> {
     let mut titles = Vec::new();
     if let Some((first, _)) = take.looks.first() {
-        titles.push(Title {
-            start: 0.0,
-            end: *first,
-            text: name.to_string(),
-            step: 0,
-        });
+        titles.push(opening(words, *first));
     }
     for (second, step) in &take.looks {
         if let Some(text) = step.checked_sub(1).and_then(|i| captions.get(i)) {
@@ -275,17 +325,19 @@ fn one_shot_titles(name: &str, captions: &[&str], take: &Take) -> Vec<Title> {
                 end: second + TITLE_SECONDS,
                 text: text.to_string(),
                 step: *step,
+                ..Title::default()
             });
         }
     }
     titles.extend(best_moments(&take.moments).iter().map(moment_title));
+    titles.push(closing(words, take.seconds));
     end_before_next(&mut titles);
     titles
 }
 
 /// The best moment, then every milestone, then the highlights. Each milestone goes on at the second
 /// where the one before it stopped, so that the same scene seems to change.
-fn joined_titles(steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
+fn joined_titles(words: &Words, steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
     let Some(newest) = steps.last() else {
         return (Vec::new(), Vec::new());
     };
@@ -300,16 +352,20 @@ fn joined_titles(steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
             start: at,
             end: at + SHOT_SECONDS - LEAD_SECONDS,
             text: moment.text.clone(),
-            step: 0,
+            ..Title::default()
         });
         shots.push(Shot {
             clip: newest.clip.clone(),
             start,
         });
     };
-    if let Some(top) = best.iter().max_by_key(|moment| moment.score) {
-        show(top, &mut shots, &mut titles);
-    }
+    // The prompt lies over the best moment of the finished game.
+    let top = best.iter().max_by_key(|moment| moment.score);
+    shots.push(Shot {
+        clip: newest.clip.clone(),
+        start: top.map_or(0.0, |moment| (moment.second - LEAD_SECONDS).max(0.0)),
+    });
+    titles.push(opening(words, SHOT_SECONDS - BLEND_SECONDS / 2.0));
     for (i, (take, text)) in steps.iter().zip(captions).enumerate() {
         let at = shots.len() as f32 * length;
         titles.push(Title {
@@ -317,6 +373,7 @@ fn joined_titles(steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
             end: at + SHOT_SECONDS,
             text: text.to_string(),
             step: i + 1,
+            ..Title::default()
         });
         shots.push(Shot {
             clip: take.clip.clone(),
@@ -326,6 +383,10 @@ fn joined_titles(steps: &[Take], captions: &[&str]) -> (Vec<Shot>, Vec<Title>) {
     }
     for moment in &best {
         show(moment, &mut shots, &mut titles);
+    }
+    let end = shots.len() as f32 * length + BLEND_SECONDS;
+    if best.is_empty() {
+        titles.push(closing(words, end));
     }
     end_before_next(&mut titles);
     (shots, titles)
@@ -473,7 +534,7 @@ fn blend(shots: usize) -> String {
 /// Puts the titles on a clip and saves the finished video.
 fn finish(
     clip: &Path,
-    shape: Shape,
+    (shape, on_top): (Shape, bool),
     titles: &[Title],
     steps: usize,
     godot: &str,
@@ -489,7 +550,7 @@ fn finish(
     }
     fs::create_dir(&pictures)?;
     let spec = work.join("titles.json");
-    fs::write(&spec, titles_json(titles, steps, shape, end))?;
+    fs::write(&spec, titles_json(titles, steps, (shape, on_top), end))?;
     let frames = (end * FPS as f32).ceil() as u32;
     run(windowed(godot)
         .arg("--path")
@@ -501,14 +562,13 @@ fn finish(
         return Err("Godot did not draw all the titles".into());
     }
     let (width, height) = shape.size();
-    let y = if shape == Shape::Wide { 620 } else { 0 };
     // A tall video of a wide clip shows the whole picture on a blurred copy of itself.
     let graph = format!(
         "[0:v]split[a][b];[a]scale={width}:{height}:force_original_aspect_ratio=increase,\
          crop={width}:{height},boxblur=30,eq=brightness=-0.15[back];\
          [b]scale={width}:{height}:force_original_aspect_ratio=decrease[front];\
          [back][front]overlay=(W-w)/2:(H-h)/2,setsar=1[game];\
-         [game][1:v]overlay=0:{y}:eof_action=pass,format=yuv420p[v]"
+         [game][1:v]overlay=0:0:eof_action=pass,format=yuv420p[v]"
     );
     run(Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
@@ -524,28 +584,33 @@ fn finish(
     Ok(())
 }
 
-fn titles_json(titles: &[Title], steps: usize, shape: Shape, seconds: f32) -> String {
-    let (height, size) = if shape == Shape::Wide {
-        (460, 140)
-    } else {
-        (960, 168)
+fn titles_json(
+    titles: &[Title],
+    steps: usize,
+    (shape, on_top): (Shape, bool),
+    seconds: f32,
+) -> String {
+    let (place, size) = match (shape, on_top) {
+        (Shape::Tall, _) => ("center", 168),
+        (Shape::Wide, true) => ("top", 140),
+        (Shape::Wide, false) => ("bottom", 140),
     };
+    let (width, height) = shape.size();
     let titles: Vec<String> = titles
         .iter()
         .map(|title| {
             format!(
-                r#"{{"start":{},"end":{},"text":"{}","step":{},"steps":{steps}}}"#,
+                r#"{{"start":{},"end":{},"text":"{}","step":{},"steps":{steps},"prompt":{}}}"#,
                 title.start,
                 title.end,
                 escape(&title.text),
-                title.step
+                title.step,
+                title.prompt
             )
         })
         .collect();
     format!(
-        r#"{{"width":{},"height":{height},"seconds":{seconds},"fps":{FPS},"center":{},"size":{size},"titles":[{}]}}"#,
-        shape.size().0,
-        shape == Shape::Tall,
+        r#"{{"width":{width},"height":{height},"seconds":{seconds},"fps":{FPS},"place":"{place}","size":{size},"titles":[{}]}}"#,
         titles.join(",")
     )
 }
@@ -565,8 +630,8 @@ fn run(command: &mut Command) -> Result<String> {
     let output = command.stdin(Stdio::null()).output()?;
     let text = [output.stdout, output.stderr].concat();
     let text = String::from_utf8_lossy(&text).into_owned();
-    // Godot can exit with 0 after a script error.
-    if !output.status.success() || text.contains("SCRIPT ERROR") {
+    // Godot can exit with 0 after an error in a script or a shader.
+    if !output.status.success() || text.contains("SCRIPT ERROR") || text.contains("SHADER ERROR") {
         return Err(format!("{command:?} failed ({}):\n{text}", output.status).into());
     }
     Ok(text)
@@ -612,20 +677,30 @@ mod tests {
     fn one_shot_names_each_change_when_it_starts() {
         let mut take = take();
         take.moments.remove(0);
-        let titles = one_shot_titles("Last Torch", &["Boxes", "People"], &take);
+        let words = Words {
+            prompt: "Make a game".into(),
+            name: "Last Torch".into(),
+        };
+        let titles = one_shot_titles(&words, &["Boxes", "People"], &take);
+        assert!(titles[0].prompt);
         let shown: Vec<(f32, &str, usize)> = titles
             .iter()
             .map(|title| (title.start, title.text.as_str(), title.step))
             .collect();
-        assert_eq!(shown[0], (0.0, "Last Torch", 0));
+        assert_eq!(shown[0], (0.0, "Make a game", 0));
         assert_eq!(shown[1], (1.5, "Boxes", 1));
         assert_eq!(shown[2], (4.3, "People", 2));
+        assert_eq!(shown.last(), Some(&(10.0, "Last Torch", 0)));
         assert!(titles.windows(2).all(|pair| pair[0].end <= pair[1].start));
     }
 
     #[test]
     fn joined_milestones_continue_at_the_same_second() {
-        let (shots, titles) = joined_titles(&[take(), take(), take()], &["a", "b", "c"]);
+        let (shots, titles) = joined_titles(
+            &Words::default(),
+            &[take(), take(), take()],
+            &["a", "b", "c"],
+        );
         assert_eq!(shots.len(), 1 + 3 + 3);
         let length = SHOT_SECONDS - BLEND_SECONDS;
         assert_eq!(
@@ -633,11 +708,11 @@ mod tests {
             [0.0, length, 2.0 * length]
         );
         assert!(titles.windows(2).all(|pair| pair[0].end <= pair[1].start));
-        assert!(joined_titles(&[], &[]).0.is_empty());
+        assert!(joined_titles(&Words::default(), &[], &[]).0.is_empty());
 
         let mut short = take();
         short.seconds = 1.0;
-        let (shots, _) = joined_titles(&[take(), short], &["a", "b"]);
+        let (shots, _) = joined_titles(&Words::default(), &[take(), short], &["a", "b"]);
         assert_eq!(shots[2].start, 0.0);
     }
 
