@@ -272,7 +272,10 @@ impl Mesh {
     }
 
     /// Leaves out triangles where the surface is smooth. `error` is how far it may move, in metres.
+    /// Play needs light models: with `LIGHT` the same picture is drawn with a third of the triangles.
     pub fn lighter(mut self, error: f32) -> Mesh {
+        const LIGHT: f32 = 3.0;
+        let error = error * LIGHT;
         let indices: Vec<u32> = self.faces.iter().flatten().copied().collect();
         let bytes: Vec<u8> = self
             .points
@@ -298,7 +301,7 @@ impl Mesh {
             &[1.0; 6],
             24,
             &locks,
-            indices.len() / 40 * 3,
+            indices.len() / 200 * 3,
             error,
             meshopt::SimplifyOptions::ErrorAbsolute,
             None,

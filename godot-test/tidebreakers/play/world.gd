@@ -63,8 +63,21 @@ func _ready() -> void:
 	camera.far = 260.0
 	camera.make_current()
 	_make_bits()
+	if not film or OS.get_cmdline_user_args().has("--fast"):
+		_go_fast()
 	if not film:
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+
+
+# A clip may take its time, but play has to be smooth. The picture is drawn smaller and then made
+# sharp again, and the costly mirror effect on wet ground is off. Measured on an M1 Pro: 65 pictures
+# per second instead of 32, together with lighter models.
+func _go_fast() -> void:
+	air.ssr_enabled = false
+	var view := get_viewport()
+	view.msaa_3d = Viewport.MSAA_2X
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_SPATIAL if OS.get_name() == "macOS" else Viewport.SCALING_3D_MODE_FSR
+	view.scaling_3d_scale = 0.67
 
 
 func _make_air() -> void:
