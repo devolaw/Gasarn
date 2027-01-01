@@ -79,6 +79,15 @@ Start the build itself once, not only the project.
 
 - From step 3 on, `--demo` makes the game play itself and quit. Show the best 10 to 30 seconds, and
   start with action in the first second. Use a fixed random seed. Keep it working in every version.
+- Start every version's demo in the same place with the same camera. Then the making-of video shows that
+  one place change from grey boxes to the finished look.
+- Stage the demo like a trailer. Give it at least three big moments, each with its own camera: a close
+  shot, a wide shot and a surprise. Example for a card game: one combo that clears the whole table.
+- When a big moment happens, print `MOMENT <second> <score from 0 to 100> <what happened>`. Count
+  seconds in game time. Example: `MOMENT 7.02 95 one barrel, 14 zombies`. The best one opens the video.
+  Print only what really happened in the game.
+- Before you tag, look at a picture of each big moment. If a stranger would scroll past it, improve the
+  light, the camera or the effects first.
 - At the end of steps 3 to 7, tag the version in git and add a line to `design/milestones.txt`. Use the
   user's own words as the caption when they fit. Example: `look "Make the soldier older"`
 - Show the newest clip at each pause.

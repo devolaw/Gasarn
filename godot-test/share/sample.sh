@@ -15,6 +15,6 @@ commit() {
   git tag "$2"
 }
 commit 1 grey; commit 2 look; commit 3 full
-printf 'grey Day 1: grey boxes\nlook Day 2: colours and sound\nfull Day 3: night and zombies\n' > "$work/milestones.txt"
+printf 'grey Step 1: grey boxes\nlook Step 2: the look\nfull Step 3: night, and a lot more zombies\n' > "$work/milestones.txt"
 cd "$OLDPWD"
 cargo run -q --manifest-path "$here/Cargo.toml" -- "$work/game" "$work/milestones.txt" "$1" "$godot"
