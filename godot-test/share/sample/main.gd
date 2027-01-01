@@ -164,13 +164,15 @@ func _explode() -> void:
 	flash.light_energy = 24.0
 	shake = 1.0
 	_burst(at, 90, Color(1.0, 0.45, 0.1), 9.0, 0.28, 1.1, Vector3.UP)
-	for i in 9: # The fireball: big bright balls that swell and go out.
-		var ball := _part(self, _ball(1.0), at + Vector3(rng.randfn(), absf(rng.randfn()), rng.randfn()) * 1.1,
-				Color(1.0, rng.randf_range(0.12, 0.5), 0.04), 2.2)
+	for i in 46: # The fireball: a hot bright middle and redder flames around it, which swell and go out.
+		var out := rng.randf()
+		var way := Vector3(rng.randfn(), absf(rng.randfn()) * 1.2, rng.randfn()).normalized()
+		var ball := _part(self, _ball(1.0), at + way * out * 2.3,
+				Color(1.0, 0.62 - out * 0.5, 0.12 - out * 0.11), 6.0 - out * 4.0)
 		ball.scale = Vector3.ONE * 0.3
 		var swell := create_tween()
 		swell.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		swell.tween_property(ball, "scale", Vector3.ONE * rng.randf_range(0.8, 1.7), 0.22)
+		swell.tween_property(ball, "scale", Vector3.ONE * rng.randf_range(0.55, 1.0) * (1.25 - out * 0.8), 0.22)
 		swell.tween_property(ball, "scale", Vector3.ZERO, rng.randf_range(0.3, 0.6))
 		swell.tween_callback(ball.queue_free)
 	_burst(at, 60, Color(1.0, 0.8, 0.35), 13.0, 0.12, 0.8, Vector3.UP)
