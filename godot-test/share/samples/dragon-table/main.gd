@@ -50,6 +50,8 @@ func _ready() -> void:
 	room.material.shader = preload("res://room.gdshader")
 	table.add_child(room)
 	front.draw.connect(_draw_front)
+	front.material = ShaderMaterial.new()
+	front.material.shader = preload("res://ink.gdshader")
 	table.add_child(front)
 	var gradient := Gradient.new()
 	gradient.colors = [Color.WHITE, Color(1, 1, 1, 0.36), Color(1, 1, 1, 0.09), Color(1, 1, 1, 0)]

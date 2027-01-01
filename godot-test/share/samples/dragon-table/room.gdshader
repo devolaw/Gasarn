@@ -54,7 +54,7 @@ void fragment() {
 		float every = 190.0 - near * 25.0;
 		float x = place.x + near * 77.0;
 		float pick = random(vec2(floor(x / every), near));
-		float tooth = (1.0 - abs(fract(x / every) - 0.5) * 2.0);
+		float tooth = max(1.0 - abs(fract(x / every) - 0.5) * 2.0, 0.0); // pow() breaks below 0.
 		float side = abs(place.x - dragon.x) / screen.x;
 		float roof = 30.0 - near * 40.0 + side * side * (500.0 + near * 420.0) + pow(tooth, 2.2) * (80.0 + pick * 170.0) + 16.0 * cloud(vec2(x / 40.0, near));
 		vec3 rock = mix(mix(vec3(0.3, 0.38, 0.45), vec3(0.16, 0.2, 0.28), near / 2.0), mix(vec3(0.09, 0.055, 0.1), vec3(0.05, 0.034, 0.07), near / 2.0), night);
@@ -96,5 +96,5 @@ void fragment() {
 	color *= 1.0 - mix(0.14, 0.42, night) * smoothstep(0.5, 1.6, dot(edge, edge));
 
 	vec3 front = vec3(1.0, 0.5, 0.15) * 4.0 * (art * (1.0 - art) * 0.1 + night * (1.0 - night) * 0.16);
-	COLOR = vec4(pow(mix(desk, color, art) + front, vec3(2.2)), 1.0);
+	COLOR = vec4(pow(max(mix(desk, color, art) + front, 0.0), vec3(2.2)), 1.0);
 }
