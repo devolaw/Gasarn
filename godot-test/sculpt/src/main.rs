@@ -91,6 +91,10 @@ fn keeper(out: &Path) -> std::io::Result<()> {
         .collect();
     for (mut mesh, names) in dress::dress(&mut page) {
         mesh.bake(&dress::closed, 0.05);
+        if names.iter().any(|n| n.starts_with("upper_arm")) {
+            // The shade of the armpit is only right while the arms hang, so most of it is taken away.
+            mesh.shade.iter_mut().for_each(|s| *s = 0.7 + 0.3 * *s);
+        }
         let skirt = names == ["skirt"];
         mesh.tie(
             &bones,

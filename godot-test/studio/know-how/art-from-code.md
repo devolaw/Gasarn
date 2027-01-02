@@ -48,6 +48,8 @@ Learned from [anime-characters](https://github.com/aimrdy/anime-characters) (MIT
 - **Patches and moss belong in the shader.** In the corners of triangles their edges get ragged.
 - **No film look.** A film curve makes flat colours dull. Use the plain one.
 - **Alive:** blink every 2 to 4 seconds and when she looks elsewhere. The eyes move first, and then the head.
+- **Limit how far a hair joint bends,** to about 25 degrees. Further, and the inner hair comes through.
+- **Smoke is solid, small and short.** Half-clear puffs look dirty, and puffs that stay hang like rocks.
 - **Behind the head:** look there too. A face painted from the front also lands on the back of the head.
 
 Learned from [anime-pilot](https://github.com/andrewtdiz/anime-pilot) (MIT),

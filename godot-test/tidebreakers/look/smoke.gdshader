@@ -16,5 +16,5 @@ void fragment() {
 	ALBEDO = COLOR.rgb * mix(vec3(0.60, 0.58, 0.72), vec3(1.55, 1.65, 1.80), smoothstep(0.50, 0.55, top));
 	// A puff is solid. When it gets old it does not get thin like glass, it breaks up and shrinks.
 	float left = mix(0.62, 0.16, clamp(COLOR.a * 1.6, 0.0, 1.0));
-	ALPHA = 0.97 * smoothstep(left, left + 0.03, (1.0 - length(p)) * (0.35 + 1.1 * n));
+	ALPHA = 0.97 * smoothstep(0.0, 0.30, COLOR.a) * smoothstep(left, left + 0.03, (1.0 - length(p)) * (0.35 + 1.1 * n));
 }

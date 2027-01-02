@@ -29,7 +29,7 @@ func _ready() -> void:
 	rifle = Looks.model("res://models/rifle.glb")
 	add_child(rifle)
 	var braid: Array[String] = ["braid_0", "braid_1", "braid_2", "braid_3", "braid_4"]
-	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0)
+	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0, 0.42)
 	for i in 7:
 		var low: int = rig.ids["skirt_low_%d" % i]
 		var top: int = rig.ids["skirt_%d" % i]

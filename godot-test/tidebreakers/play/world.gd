@@ -231,7 +231,7 @@ func _shoot() -> void:
 	for i in 9:
 		_add("spark", start, way * rng.randf_range(3, 11) + _any() * 2.2, rng.randf_range(0.08, 0.2), 0.05, Color(3, 1.6, 0.5), {"long": 5.0})
 	_add("spark", (start + hit) / 2.0, way * 0.01, 0.07, 0.07, Color(3.0, 1.9, 0.8), {"long": start.distance_to(hit) / 0.07})
-	_add("smoke", start, way * 0.9 + Vector3(0.5, 0.4, 0), 0.9, 0.10, Color(0.5, 0.55, 0.6, 0.22), {"grow": 0.6})
+	_add("smoke", start, way * 1.6 + Vector3(0.5, 0.5, 0), 0.32, 0.05, Color(0.24, 0.27, 0.34, 0.5), {"grow": 0.45})
 	var close := hit.distance_to(crab.eye_at()) < 1.7
 	if close:
 		crab.hit()
@@ -239,7 +239,7 @@ func _shoot() -> void:
 	for i in 26 if close else 8:
 		_add("spark", hit, (_any() - way * 1.1) * rng.randf_range(2, 6.5), rng.randf_range(0.2, 0.65), rng.randf_range(0.025, 0.06), Color(3.4, 1.5, 0.35), {"fall": 9.0, "long": 4.5})
 	_add("spark", hit, Vector3.ZERO, 0.09, 0.8, Color(3, 1.5, 0.5))
-	_add("smoke", hit, Vector3(0.4, 0.5, -0.3), 1.0, 0.25, Color(0.24, 0.20, 0.19, 0.5), {"grow": 1.0})
+	_add("smoke", hit, Vector3(0.4, 0.7, -0.3), 0.5, 0.16, Color(0.20, 0.18, 0.20, 0.6), {"grow": 1.0})
 
 
 func _fire_shell(target: Vector3) -> void:
@@ -258,7 +258,7 @@ func _blast(at: Vector3) -> void:
 	for i in 90:
 		_add("spark", at, _any() * 9.0 + Vector3.UP * 3.0, rng.randf_range(0.3, 1.1), rng.randf_range(0.015, 0.045), Color(3.8, 1.3, 0.22), {"fall": 11.0, "long": 7.0})
 	for i in 20:
-		_add("smoke", at + _any() * 0.25, _any() * 1.5 + Vector3.UP * 1.5, rng.randf_range(0.5, 1.5), 0.40, Color(0.075, 0.075, 0.085, 0.8), {"grow": 1.1, "hot": 1.0})
+		_add("smoke", at + _any() * 0.25, _any() * 1.5 + Vector3.UP * 2.2, rng.randf_range(0.35, 0.85), 0.40, Color(0.17, 0.15, 0.18, 0.8), {"grow": 1.3, "hot": 1.0})
 	for i in 30:
 		_add("spark", at, _any() * 3.4 + Vector3.UP * 4.2, rng.randf_range(0.5, 1.0), 0.022, Color(0.34, 0.44, 0.50), {"fall": 9.0, "long": 5.0})
 

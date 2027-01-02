@@ -379,8 +379,8 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
     for i in 0..6 {
         locks.push((
             i as f32 * 60.0 + 25.0,
-            0.17,
-            0.22,
+            0.08,
+            0.16,
             0.90 + 0.06 * (i % 2) as f32,
             false,
         ));

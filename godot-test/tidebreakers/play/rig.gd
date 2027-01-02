@@ -77,13 +77,13 @@ func _swing(from: Vector3, to: Vector3, _pole: Vector3) -> Basis:
 	return Basis(axis.normalized(), from.angle_to(to))
 
 
-# A row of bones that swings: a braid, or a part of a coat.
-func add_chain(bones: Array[String], tip: Vector3, stiff: float, heavy: float) -> void:
+# A row of bones that swings: a braid, or a part of a coat. `bend` is the most that one joint may turn.
+func add_chain(bones: Array[String], tip: Vector3, stiff: float, heavy: float, bend := PI) -> void:
 	var points: Array[Vector3] = []
 	for bone in bones:
 		points.append(rest[ids[bone]].origin)
 	points.append(tip)
-	chains.append({"bones": bones, "rest": points, "now": points.duplicate(), "old": points.duplicate(), "stiff": stiff, "heavy": heavy})
+	chains.append({"bones": bones, "rest": points, "now": points.duplicate(), "old": points.duplicate(), "stiff": stiff, "heavy": heavy, "bend": bend})
 
 
 # `body` moves points of the skeleton into the world, so that running and turning swing the chains too.
@@ -92,6 +92,7 @@ func swing(delta: float, body: Transform3D, wind: Vector3, push_out: Callable) -
 		var bones: Array = chain.bones
 		var root := at(bones[0])
 		var base := root * rest[ids[bones[0]]].affine_inverse()
+		var so_far := body.basis * base.basis # How the part before this one is turned.
 		for i in range(chain.rest.size()):
 			var wanted: Vector3 = body * (base * chain.rest[i])
 			if i == 0:
@@ -104,7 +105,14 @@ func swing(delta: float, body: Transform3D, wind: Vector3, push_out: Callable) -
 			p = p.lerp(wanted, 1.0 - exp(-chain.stiff * delta))
 			p = body * push_out.call(body.affine_inverse() * p)
 			var long: float = chain.rest[i].distance_to(chain.rest[i - 1])
-			chain.now[i] = chain.now[i - 1] + (p - chain.now[i - 1]).normalized() * long
+			var way: Vector3 = (p - chain.now[i - 1]).normalized()
+			# A joint that bends too far would push the inner hair through the outer hair.
+			var straight: Vector3 = (so_far * (chain.rest[i] - chain.rest[i - 1])).normalized()
+			var angle := straight.angle_to(way)
+			if angle > chain.bend:
+				way = straight.slerp(way, chain.bend / angle).normalized()
+			so_far = _swing(straight, way, Vector3.UP) * so_far
+			chain.now[i] = chain.now[i - 1] + way * long
 		var back := body.affine_inverse()
 		for i in range(bones.size()):
 			var a: Vector3 = back * chain.now[i]

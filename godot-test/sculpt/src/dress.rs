@@ -319,10 +319,10 @@ fn sleeve(q: Vec3) -> f32 {
 
 fn cuff(q: Vec3) -> f32 {
     let (a, b) = (ELBOW + arm_way() * 0.172, ELBOW + arm_way() * 0.212);
-    let solid = rod(q, a, b, 0.0475, 0.006);
+    let solid = rod(q, a, b, 0.0430, 0.006);
     carve(
         solid,
-        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0405, 0.003),
+        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0345, 0.003),
         0.003,
     )
 }
@@ -406,6 +406,33 @@ fn hand(q: Vec3) -> f32 {
         0.005,
     );
     melt(d, thumb, 0.012)
+}
+
+/// A plate that guards the back of the hand, and one on each finger.
+fn hand_plates(q: Vec3) -> f32 {
+    let dir = arm_way();
+    let out = (Vec3::Z - dir * dir.z).normalize();
+    let side = dir.cross(out);
+    let outward = if side.x < 0.0 { -side } else { side };
+    let p = q - WRIST;
+    let (along, thumb, up) = (p.dot(dir), p.dot(out), p.dot(outward));
+    let back = ((along - 0.050).abs() - 0.019 + 0.25 * thumb.abs()).max(thumb.abs() - 0.0235);
+    let mut form = back;
+    for i in 0..4 {
+        let t = 0.0240 - i as f32 * 0.0156;
+        form = form.min(((along - 0.092).abs() - 0.0095).max((thumb - t).abs() - 0.0052));
+    }
+    both((hand(q) - 0.0012).abs() - 0.0022, form.max(-up), 0.0012)
+}
+
+/// The strap that closes the glove at the wrist.
+fn hand_strap(q: Vec3) -> f32 {
+    let along = (q - WRIST).dot(arm_way());
+    both(
+        (hand(q) - 0.0012).abs() - 0.0022,
+        (along - 0.006).abs() - 0.0060,
+        0.0012,
+    )
 }
 
 /// The boot: a shaft that stands a little away from the leg, soft folds at the ankle, and a strong foot.
@@ -1304,6 +1331,19 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         &["hand.l"],
         &["hand.r"],
     );
+
+    for (shape, color) in [
+        (&hand_plates as &Shape, CREAM),
+        (&hand_strap as &Shape, AMBER),
+    ] {
+        pair(
+            skin("toon", shape, low, high, 0.0013, &|_, _| rgb(color))
+                .lighter(0.00005)
+                .inked(page.white()),
+            &["hand.l"],
+            &["hand.r"],
+        );
+    }
 
     let (low, high) = (vec3(0.005, 0.0, -0.13), vec3(0.17, 0.48, 0.18));
     let mesh = skin("toon", &boot, low, high, 0.0024, &|_, _| Vec3::ONE).lighter(0.00006);
