@@ -388,7 +388,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         let side = if i % 2 == 0 { 1.0f32 } else { -1.0 };
         let k = |j: f32| random(vec3(i as f32 * 2.3, j, 4.0));
         let phi = 50.0 + 40.0 * k(1.0);
-        let top = lay(phi, 1.0 + 0.5 * k(2.0), 0.09);
+        let top = lay(phi, 0.9 + 0.3 * k(2.0), -0.02); // It begins under the big locks.
         let low = lay(phi, 1.58, 0.10);
         let end = -0.75 - 1.15 * k(3.0);
         let drift = 0.16 * (k(4.0) - 0.45);
@@ -438,6 +438,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
             (58.0, 0.200, -1.50, 0.04, 0.05, 0.080, true),
             (75.0, 0.165, -1.95, 0.10, -0.04, 0.045, true),
             (86.0, 0.150, -1.05, 0.00, -0.12, 0.010, false),
+            (66.0, 0.220, -0.55, 0.00, 0.00, 0.000, false),
         ]
         .into_iter()
         .enumerate()

@@ -263,6 +263,15 @@ pub fn flesh(p: Vec3) -> f32 {
     // The hollow of the palm, with its folds.
     let hollow = ellipsoid(p, vec3(0.048, -0.0205, 0.000), vec3(0.024, 0.0085, 0.0130));
     d = carve(d, hollow, 0.010);
+    // Between the bones of thumb and first finger the back of the hand is hollow, and the wrist is slim.
+    let valley = cone(
+        p,
+        vec3(0.016, 0.0120, 0.0270),
+        vec3(0.058, 0.0100, 0.0330),
+        0.0075,
+        0.0085,
+    );
+    d = carve(d, valley, 0.012);
     d = melt(d, finger(4, p), 0.0125);
     // The skin between thumb and first finger.
     d = melt(
@@ -363,7 +372,15 @@ fn carried(p: Vec3) -> Vec<(usize, f32)> {
         }
     }
     let near = gap.iter().copied().fold(f32::MAX, f32::min);
-    let share = gap.map(|g| step(0.0024, 0.0, g - near));
+    // Fingers part sharply, but the skin beside the thumb is wide and stretches.
+    let share: [f32; 5] = std::array::from_fn(|f| {
+        let wide = if f == 4 || gap[4] == near {
+            0.0120
+        } else {
+            0.0024
+        };
+        step(wide, 0.0, gap[f] - near)
+    });
     let all: f32 = share.iter().sum();
     let mut out = Vec::new();
     let mut left = 1.0;
