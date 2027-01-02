@@ -56,6 +56,31 @@ Learned from [anime-pilot](https://github.com/andrewtdiz/anime-pilot) (MIT),
 [polygonal-anime-modeling](https://github.com/Kagamins/polygonal-anime-modeling) (MIT) and
 [Arc System Works on ink lines](https://docswell.com/s/ASW_Academy/5LVY67-GG-Toonline-Eng).
 
+## What makes a person look like one from a big game
+
+More detail on the clothes does not help when the body below is simple. Build in this order.
+
+- **Bones first.** Each finger needs three bones. Elbows, shoulders, hips and knees need a helper bone that
+  takes half of the turn, and the forearm one that takes the roll of the hand. Example: without the helper a
+  bent elbow gets thin like a straw, or swells like a balloon.
+- **Share by place, not by distance.** One rule says for each place how much each bone carries, and skin,
+  suit and jacket all use it. Example: then the suit never comes through the jacket.
+- **Hands:** make them open with the fingers apart. Then let the program close each finger until it touches
+  the thing (`play/grip.gd`). Example: the same hand holds a rifle, a cup or a ladder with no work by hand.
+  Skin at the fingertips with nails and knuckles reads better than a full glove.
+- **Face:** lids with a real edge, a fold above the eye, wings of the nose, two lips and a chin that stands
+  forward. The gap between the eyes is about one eye wide, and an eye takes 27 to 30 % of the face.
+- **Mouth:** make the face with the mouth open, then shut it by moving the points, and keep the way back as
+  an expression. Example: lips and teeth are there when she shouts, and no hole shows when she is quiet.
+- **Skin and hair are not cloth.** Skin gets a soft, red edge between light and shade. Hair gets a fine, broken
+  shine and a few thin strands that fell out of the big locks.
+- **Cloth folds are shapes.** Folds fan out around the elbow, gather above the cuff and hang from the armpit.
+  Painted folds look flat as soon as she moves.
+- **Look at it in plain grey** (`CLAY=1`, with `POSE=1` to aim and `POSE=2` to duck). Paint and ink lines hide
+  simple forms, from you too.
+- **Too much light kills form.** Example: one strong lamp beside the camera turned a folded sleeve into flat
+  orange.
+
 ## Shape
 
 - Describe each part as a soft shape, and melt the shapes together. Example: a nose melts into the cheeks,

@@ -329,15 +329,16 @@ func _play_scene(delta: float) -> void:
 			name = scene[1]
 			start = scene[0]
 	var t := clock - start
-	face_light.light_energy = 1.1 if name == "her" else 0.0
+	face_light.light_energy = 0.45 if name == "her" else 0.0
 	match name:
 		"her":
 			keeper.ready_to_shoot = smoothstep(2.1, 2.9, t)
 			keeper.head_to = Vector3(1.5, 1.7, 9) if t < 2.2 else Vector3.INF
 			look_at_point = crab.eye_at()
 			var turn := lerpf(0.75, 0.28, smoothstep(0.0, 3.6, t))
-			var far := lerpf(1.25, 1.75, smoothstep(0.0, 3.6, t))
-			_camera(Vector3(sin(turn) * far, 1.50, cos(turn) * far), Vector3(0.0, 1.43, 0), 36.0)
+			var far := lerpf(0.92, 1.75, smoothstep(0.3, 3.6, t))
+			var high := lerpf(1.545, 1.43, smoothstep(0.3, 3.6, t))
+			_camera(Vector3(sin(turn) * far, high + 0.05, cos(turn) * far), Vector3(0.0, high, 0), 36.0)
 		"it":
 			crab.position.z = lerpf(11.5, 7.6, t / 2.8)
 			_camera(Vector3(-1.9 + t * 0.15, 0.42, 3.4), Vector3(0.7, 1.45, 8.5), 46.0)

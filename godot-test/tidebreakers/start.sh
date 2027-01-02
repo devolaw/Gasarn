@@ -8,12 +8,17 @@ out="${2:-clip.mp4}"
 [[ "$out" == /* ]] || out="$PWD/$out"
 godot="$("$here/../setup_godot.sh" | tail -n 1)"
 cd "$here"
-if [[ ! -f models/keeper.glb ]]; then
+if [[ ! -f models/keeper.glb || -n "$(find ../sculpt/src -name '*.rs' -newer models/keeper.glb)" ]]; then
 	mkdir -p models
 	touch models/.gdignore # The game reads the models itself, so Godot must not import them.
 	cargo run --quiet --release --manifest-path ../sculpt/Cargo.toml -- models
 fi
-[[ -d .godot ]] || "$godot" --headless --path . --import
+# Godot must also hear about new scripts before it can use them.
+known=.godot/global_script_class_cache.cfg
+if [[ ! -f "$known" || -n "$(find play look -name '*.gd' -newer "$known")" ]]; then
+	"$godot" --headless --path . --import
+	touch "$known"
+fi
 if [[ "${1:-}" == "--film" ]]; then
 	frames="$(mktemp -d)"
 	trap 'rm -rf "$frames"' EXIT

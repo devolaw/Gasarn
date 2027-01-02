@@ -21,7 +21,7 @@ static func set_air(color: Color, bright: float) -> void:
 	for key: String in made:
 		var one: ShaderMaterial = made[key]
 		one.set_shader_parameter("air", color)
-		one.set_shader_parameter("most", bright * (1.14 if one.shader.resource_path.ends_with("skin.gdshader") else 1.0))
+		one.set_shader_parameter("most", bright * (1.04 if one.shader.resource_path.ends_with("skin.gdshader") else 1.0))
 		if one.shader.resource_path.ends_with("eye.gdshader"):
 			one.set_shader_parameter("bright", bright * 1.25)
 		if one.next_pass:
@@ -55,7 +55,7 @@ static func drawn(name: String, picture: Texture2D) -> ShaderMaterial:
 	var key := name + str(picture.get_instance_id() if picture else 0)
 	if not made.has(key):
 		var new := ShaderMaterial.new()
-		new.shader = load("res://look/%s.gdshader" % ("toon" if name == "hair" else name))
+		new.shader = load("res://look/%s.gdshader" % name)
 		new.set_shader_parameter("paint", picture)
 		if name in ["hair", "toon"]:
 			new.set_shader_parameter("receive", 0.0) # Shadows on her are baked or painted. Live ones have rough edges.
@@ -76,14 +76,19 @@ static func model(path: String) -> Node3D:
 	var error := file.append_from_file(path, state, EXACT)
 	assert(error == OK, "can't read " + path)
 	var root: Node3D = file.generate_scene(state)
-	var picture: Texture2D = state.images[0] if state.images.size() > 0 else null
-	if picture and not picture.get_image().has_mipmaps():
+	var pictures: Array[Texture2D] = []
+	for picture: Texture2D in state.images:
 		var image := picture.get_image()
-		image.generate_mipmaps()
-		picture = ImageTexture.create_from_image(image)
+		if not image.has_mipmaps():
+			image.generate_mipmaps()
+			picture = ImageTexture.create_from_image(image)
+		pictures.append(picture)
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = node.mesh
 		for i in mesh.get_surface_count():
 			var name := mesh.surface_get_material(i).resource_name
+			var picture: Texture2D = null
+			if pictures:
+				picture = pictures[-1] if name == "hair" else pictures[0]
 			mesh.surface_set_material(i, drawn(name, picture) if name in DRAWN else material(name))
 	return root

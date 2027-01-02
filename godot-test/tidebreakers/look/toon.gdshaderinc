@@ -26,7 +26,8 @@ vec3 drawn(vec3 normal, vec3 to_light, float through, vec3 color, vec3 before) {
 	normal /= max(length(normal), 0.001);
 	float x = dot(normal, to_light) * 0.5 + 0.5 + ease;
 	float w = max(fwidth(x), 0.006);
-	float lit = smoothstep(0.53 - w, 0.53 + w, x) * mix(1.0, smoothstep(0.20, 0.75, through), receive);
+	// Most of the edge is crisp, as in a drawing, and a part is soft, so that folds look round.
+	float lit = mix(smoothstep(0.34, 0.74, x), smoothstep(0.53 - w, 0.53 + w, x), 0.55) * mix(1.0, smoothstep(0.20, 0.75, through), receive);
 	float high = max(max(color.r, color.g), max(color.b, 0.001));
 	vec3 tint = mix(vec3(1.0), color / high, 0.10);
 	// Where light turns into shade, a thin strip of stronger colour, as a brush leaves it.

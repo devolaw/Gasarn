@@ -10,7 +10,7 @@ const LIGHT: u32 = 0xcdd9f0;
 const MIDDLE: u32 = 0xaebfe2;
 const ROOT: u32 = 0x8b9dca;
 const TIP: u32 = 0x45c3cf;
-const UNDER: u32 = 0x5d6c98;
+const UNDER: u32 = 0x8492c0;
 
 /// The big round shape that the locks lie on, in head units. `phi` is 0 in front and 90 on her left.
 /// `s` is the way down from the crown.
@@ -47,49 +47,96 @@ struct Look {
     dark: f32,
 }
 
-/// Paints a lock like a few strokes of a broad brush.
+/// Paints a lock: soft bands first, then many single hairs, and the light as a row of fine teeth.
 fn ink(seed: f32, look: Look) -> impl Fn(f32, f32) -> Ink + Sync {
     move |u, v| {
-        let mut c = blend(rgb(look.top), rgb(look.low), step(0.0, 0.55, v));
+        let mut c = blend(rgb(look.top), rgb(look.low), step(0.0, 0.60, v));
         c = blend(c, rgb(look.end), step(look.fade, 1.0, v));
         let x = u * 2.0 - 1.0;
-        let sway = 0.05 * (v * 5.0 + seed).sin();
-        // Broad bands, and a few thin lines that begin and end at their own place.
+        let sway = 0.05 * (v * 5.0 + seed).sin() + 0.015 * (v * 17.0 + seed * 2.0).sin();
         let mut bias = 0.5;
-        for i in 0..7 {
-            let k = |j: f32| random(vec3(seed + i as f32 * 3.1, j, 2.0));
-            let at = -0.85 + 1.7 * (i as f32 + k(1.0)) / 7.0 + sway;
-            let (from, to) = (k(2.0) * 0.5 - 0.1, 0.55 + k(3.0) * 0.5);
-            let on = step(from, from + 0.25, v) * step(to, to - 0.25, v);
-            let wide = (0.012 + 0.030 * k(4.0)) * on;
-            let d = (x - at).abs() - wide;
-            let sign = k(5.0);
-            if sign > 0.55 {
-                c = blend(
-                    c,
-                    c * vec3(0.72, 0.78, 0.88),
-                    0.55 * step(0.012, 0.0, d) * step(0.0, 0.01, wide),
-                );
-            } else {
-                c = blend(
-                    c,
-                    rgb(LIGHT),
-                    0.55 * step(0.012, 0.0, d) * step(0.0, 0.01, wide) * (1.0 - look.dark),
-                );
+        // Bands, and then hairs. Each begins and ends at its own place, and fades at both ends.
+        for (many, thick, power, salt) in [(6, 0.060, 0.55, 2.0), (30, 0.0085, 0.42, 3.0)] {
+            for i in 0..many {
+                let k = |j: f32| random(vec3(seed + i as f32 * 3.1, j, salt));
+                let at = -0.95 + 1.9 * (i as f32 + k(1.0)) / many as f32 + sway;
+                if (x - at).abs() > thick * 2.2 {
+                    continue;
+                }
+                let (from, to) = (k(2.0) * 0.6 - 0.2, 0.60 + k(3.0) * 0.6);
+                let on = step(from, from + 0.3, v) * step(to, to - 0.3, v);
+                let wide = thick * (0.35 + 0.65 * k(4.0));
+                let line = on * step(wide, wide * 0.25, (x - at).abs()) * power;
+                c = if k(5.0) > 0.45 {
+                    blend(c, c * vec3(0.66, 0.73, 0.86), line)
+                } else {
+                    blend(c, rgb(0xeef4ff), line * (1.0 - look.dark))
+                };
             }
         }
         if look.shine > 0.0 {
-            // The light on hair: a band that is cut into teeth by the strokes.
-            let tooth = random(vec3((u * 11.0 + seed).floor(), seed, 5.0));
+            // Every hair turns the light at a slightly other place.
+            let t = |many: f32| {
+                let at = (u + 0.01 * (v * 40.0).sin()) * many + seed;
+                let (i, f) = (at.floor(), at.fract());
+                let k = |j: f32| random(vec3(i + j, seed, many));
+                mix(k(0.0), k(1.0), f * f * (3.0 - 2.0 * f))
+            };
+            let tooth = 0.55 * t(9.0) + 0.45 * t(34.0);
             let long = (1.0 - x * x).max(0.0).sqrt();
-            let d = (v - look.shine - 0.02 * (tooth - 0.5)).abs() - (0.020 + 0.055 * tooth) * long;
-            c = blend(c, rgb(0xffffff), 0.95 * step(0.006, 0.0, d));
+            let high = 0.012 + 0.075 * tooth * long;
+            let d = (v - look.shine - 0.030 * (t(7.0) - 0.5) + 0.018 * x * x).abs();
+            c = blend(c, rgb(0xf3f8ff), 0.72 * step(high, high * 0.45, d) * long);
+            // A weak second light below it.
+            let d = (v - look.shine - 0.17).abs();
+            c = blend(
+                c,
+                rgb(0xe3ecfc),
+                0.34 * step(0.030, 0.0, d - 0.03 * tooth) * long,
+            );
         }
-        let edge = step(0.80, 1.0, x.abs());
-        bias -= 0.10 * edge + 0.16 * look.dark;
+        // Each lock is round: its sides and its root are a little darker.
+        c = blend(
+            c,
+            c * vec3(0.74, 0.80, 0.92),
+            0.55 * step(0.60, 1.0, x.abs()) + 0.30 * step(0.16, 0.0, v),
+        );
+        bias -= 0.08 * step(0.80, 1.0, x.abs()) + 0.16 * look.dark;
         (c, bias)
     }
 }
+
+/// Paints for single thin strands. Many strands share them.
+fn thin_tiles(page: &mut Page, end: u32, fade: f32, seed: f32) -> Vec<Tile> {
+    (0..4)
+        .map(|i| {
+            let look = Look {
+                top: MIDDLE,
+                low: if i % 2 == 0 { LIGHT } else { MIDDLE },
+                end,
+                fade,
+                shine: -1.0,
+                dark: 0.0,
+            };
+            page.tile(48, 400, ink(seed + i as f32, look))
+        })
+        .collect()
+}
+
+const THIN: Lock = Lock {
+    wide: 0.02,
+    thick: 0.010,
+    bulge: 0.012,
+    root: 0.5,
+    taper: 0.35,
+    tip: 0.05,
+    split: 1,
+    step: 0.0,
+    round: 1.0,
+    slant: 0.0,
+    seed: 0.0,
+    rows: 40,
+};
 
 const KNOT: Vec3 = vec3(0.0, 0.66, -0.93);
 
@@ -124,12 +171,12 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
     #[allow(clippy::type_complexity)] // A table, and not a type for other code.
     // Where, half width in degrees, lowest place, bend in degrees, height above, tip, pieces, upper layer?
     let locks: [(f32, f32, f32, f32, f32, f32, usize, bool); 12] = [
-        (40.0, 11.5, -0.420, 17.0, 0.060, 0.10, 1, true),
-        (23.0, 9.5, -0.200, 13.0, 0.030, 0.12, 1, true),
-        (7.0, 10.5, -0.285, -9.0, 0.072, 0.08, 1, true),
-        (-7.0, 9.0, -0.170, -12.0, 0.034, 0.12, 1, true),
-        (-20.0, 11.5, -0.300, -15.0, 0.070, 0.10, 2, true),
-        (-37.0, 11.5, -0.440, -17.0, 0.040, 0.10, 1, true),
+        (40.0, 11.5, -0.420, 17.0, 0.060, 0.10, 3, true),
+        (23.0, 9.5, -0.200, 13.0, 0.030, 0.12, 2, true),
+        (7.0, 10.5, -0.285, -9.0, 0.072, 0.08, 3, true),
+        (-7.0, 9.0, -0.170, -12.0, 0.034, 0.12, 2, true),
+        (-20.0, 11.5, -0.300, -15.0, 0.070, 0.10, 3, true),
+        (-37.0, 11.5, -0.440, -17.0, 0.040, 0.10, 3, true),
         (47.0, 9.0, -0.360, 15.0, 0.020, 0.10, 1, false),
         (32.0, 9.0, -0.130, 12.0, 0.000, 0.14, 1, false),
         (16.0, 9.0, -0.070, 3.0, 0.000, 0.14, 1, false),
@@ -147,7 +194,7 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
             shine: if top { 0.50 } else { -1.0 },
             dark: if top { 0.0 } else { 0.8 },
         };
-        let tile = page.tile(180, 420, ink(seed, look));
+        let tile = page.tile(300, 700, ink(seed, look));
         let length = 1.56 + 0.06 - end;
         let wide = wide.to_radians() * 0.86;
         let lock = strand(
@@ -179,6 +226,39 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
             },
         );
         all.push(lock.calm(round, 0.62));
+    }
+    // Thin strands that fell out of the big locks.
+    let tiles = thin_tiles(page, LIGHT, 0.9, 300.0);
+    for i in 0..15 {
+        let k = |j: f32| random(vec3(i as f32 * 1.7, j, 8.0));
+        let at = -46.0 + 92.0 * (i as f32 + k(1.0)) / 15.0;
+        let end = -0.02 - 0.24 * k(2.0) - 0.20 * (at / 46.0f32).powi(2);
+        let bend = at * 0.42 + 9.0 * (k(3.0) - 0.5);
+        let lift = 0.085 + 0.035 * k(4.0);
+        let length = 1.62 - end;
+        let wide = mix(0.012, 0.027, k(5.0));
+        let wave = 5.0 * (k(6.0) - 0.5);
+        let lock = strand(
+            Lock {
+                wide,
+                seed: 300.0 + i as f32,
+                ..THIN
+            },
+            tiles[i % 4],
+            |v, side, up| {
+                let phi = at * mix(0.72, 1.0, step(0.0, 0.5, v))
+                    + bend * v * v
+                    + wave * (v * PI * 1.6).sin();
+                let puff = 0.13 * (PI * ((v - 0.15) / 0.95).clamp(0.0, 1.0)).sin();
+                let off = (lift + puff) * step(0.0, 0.3, v) + up;
+                world(lay(
+                    phi - side.to_degrees(),
+                    0.30 + (length - 0.30) * v,
+                    off,
+                ))
+            },
+        );
+        all.push(lock.calm(round, 0.7));
     }
     all
 }
@@ -230,6 +310,22 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         }
     }
     starts.push((180.0, -38.0, 0.15, true));
+    for i in 0..26 {
+        let k = |j: f32| random(vec3(i as f32 * 3.7, j, 6.0));
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let t = (i / 2) as f32 / 12.0;
+        let phi = mix(8.0, 165.0, t) + 9.0 * k(1.0);
+        let up = Table::new(&[
+            (0.0, 60.0),
+            (45.0, 50.0),
+            (82.0, 9.0),
+            (126.0, -30.0),
+            (180.0, -38.0),
+        ])
+        .at(phi);
+        starts.push((phi * side, up, mix(0.014, 0.036, k(2.0)), true));
+    }
+    let tiles_up = thin_tiles(page, MIDDLE, 0.7, 340.0);
     for (i, (phi, up, wide, top)) in starts.into_iter().enumerate() {
         let seed = 20.0 + i as f32;
         let look = Look {
@@ -237,10 +333,14 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
             low: if top { LIGHT } else { ROOT },
             end: if top { MIDDLE } else { ROOT },
             fade: 0.7,
-            shine: if top { 0.42 } else { -1.0 },
+            shine: if top && wide > 0.1 { 0.42 } else { -1.0 },
             dark: if top { 0.0 } else { 0.35 },
         };
-        let tile = page.tile(130, 260, ink(seed, look));
+        let tile = if wide > 0.1 {
+            page.tile(230, 460, ink(seed, look))
+        } else {
+            tiles_up[i % 4]
+        };
         let (a, e) = (phi.to_radians(), up.to_radians());
         let from = vec3(a.sin() * e.cos(), e.sin(), a.cos() * e.cos());
         let angle = from.dot(goal).clamp(-1.0, 1.0).acos();
@@ -248,7 +348,9 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
             let v = v.clamp(0.0, 1.0);
             (from * ((1.0 - v) * angle).sin() + goal * (v * angle).sin()) / angle.sin().max(1e-3)
         };
-        let lift = if top {
+        let lift = if wide < 0.1 {
+            0.098 + 0.012 * (i % 3) as f32
+        } else if top {
             0.055 + 0.022 * (i % 2) as f32
         } else {
             0.02
@@ -256,8 +358,8 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         let lock = strand(
             Lock {
                 wide,
-                thick: 0.05,
-                bulge: 0.030,
+                thick: if wide < 0.1 { 0.012 } else { 0.05 },
+                bulge: if wide < 0.1 { 0.014 } else { 0.030 },
                 root: 0.42,
                 taper: 0.55,
                 tip: 0.35,
@@ -280,6 +382,55 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         );
         all.push(lock.calm(round, 0.55));
     }
+    // Loose strands beside the face, which never lie quite in order.
+    let tiles = thin_tiles(page, TIP, 0.62, 320.0);
+    for i in 0..14 {
+        let side = if i % 2 == 0 { 1.0f32 } else { -1.0 };
+        let k = |j: f32| random(vec3(i as f32 * 2.3, j, 4.0));
+        let phi = 50.0 + 40.0 * k(1.0);
+        let top = lay(phi, 1.0 + 0.5 * k(2.0), 0.09);
+        let low = lay(phi, 1.58, 0.10);
+        let end = -0.75 - 1.15 * k(3.0);
+        let drift = 0.16 * (k(4.0) - 0.45);
+        let path = move |v: f32| {
+            let mut p = curve(
+                &[
+                    top,
+                    low,
+                    vec3(low.x + drift * 0.3, mix(low.y, end, 0.4), low.z + 0.05),
+                    vec3(low.x + drift - 0.07, mix(low.y, end, 0.75), low.z + 0.02),
+                    vec3(low.x + drift * 1.4 - 0.02, end, low.z + 0.07),
+                ],
+                v,
+            );
+            p.x *= side;
+            p
+        };
+        let wide = mix(0.012, 0.030, k(5.0));
+        let lock = strand(
+            Lock {
+                wide,
+                seed: 330.0 + i as f32,
+                rows: 46,
+                ..THIN
+            },
+            tiles[i % 4],
+            |v, across, up| {
+                let p = path(v.clamp(0.0, 1.0));
+                let t = (path((v + 0.01).min(1.0)) - path((v - 0.01).max(0.0))).normalize();
+                let n = vec3(p.x, 0.0, p.z * 0.9 + 0.12);
+                let n = (n - t * n.dot(t)).normalize();
+                world(p + t.cross(n) * across + n * up)
+            },
+        );
+        all.push(lock.calm(
+            |p| {
+                let q = (p - HEAD) / UNIT;
+                vec3(q.x, 0.15, q.z * 0.8 + 0.2).normalize()
+            },
+            0.6,
+        ));
+    }
     // Two long locks in front of each ear, and a short one behind them.
     for side in [1.0f32, -1.0] {
         let long = if side > 0.0 { 1.0 } else { 0.86 };
@@ -300,7 +451,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
                 shine: if top { 0.30 } else { -1.0 },
                 dark: if top { 0.0 } else { 0.7 },
             };
-            let tile = page.tile(150, 560, ink(seed, look));
+            let tile = page.tile(260, 960, ink(seed, look));
             let root = lay(phi, 0.95, lift);
             let turn = lay(phi, 1.56, lift + 0.03);
             let end = end * long;
@@ -334,7 +485,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
                     root: 0.9,
                     taper: 0.38,
                     tip: 0.05,
-                    split: if i == 1 { 2 } else { 1 },
+                    split: 3,
                     step: 0.20,
                     round: 1.0,
                     slant: 0.0,
@@ -385,6 +536,16 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
             false,
         ));
     }
+    for i in 0..16 {
+        let k = |j: f32| random(vec3(i as f32 * 1.3, j, 9.0));
+        locks.push((
+            i as f32 * 22.5 + 12.0 * k(1.0),
+            0.33 + 0.07 * k(2.0),
+            mix(0.016, 0.042, k(3.0)),
+            0.62 + 0.40 * k(4.0),
+            true,
+        ));
+    }
     // A band of cloth and a ring of brass hold it.
     let white = page.white();
     let (a, b) = (world(tail_line(0.02)), world(tail_line(0.10)));
@@ -407,6 +568,7 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
         .lighter(0.0001)
         .inked(white),
     );
+    let tiles = thin_tiles(page, TIP, 0.48, 360.0);
     for (i, (angle, far, wide, long, top)) in locks.into_iter().enumerate() {
         let seed = 90.0 + i as f32;
         let look = Look {
@@ -414,10 +576,14 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
             low: if top { LIGHT } else { ROOT },
             end: TIP,
             fade: 0.48,
-            shine: if top { 0.17 } else { -1.0 },
+            shine: if top && wide > 0.1 { 0.17 } else { -1.0 },
             dark: if top { 0.0 } else { 0.35 },
         };
-        let tile = page.tile(110, 500, ink(seed, look));
+        let tile = if wide > 0.1 {
+            page.tile(210, 940, ink(seed, look))
+        } else {
+            tiles[i % 4]
+        };
         let (sin, cos) = angle.to_radians().sin_cos();
         let frame = |t: f32| {
             let way = (tail_line((t + 0.01).min(1.0)) - tail_line((t - 0.01).max(0.0))).normalize();
@@ -428,23 +594,24 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
             let t = v * long;
             let (_, across, out) = frame(t);
             let swell = far * step(-0.03, 0.16, v) * mix(1.0, 0.42, step(0.35, 1.0, v)) + 0.05;
-            let wave = 0.055 * (v * 7.0 + seed).sin() * step(0.1, 0.5, v);
+            let wave =
+                if wide < 0.1 { 0.10 } else { 0.055 } * (v * 7.0 + seed).sin() * step(0.1, 0.5, v);
             tail_line(t) + across * (sin * swell * 1.15 + wave) + out * cos * swell
         };
         let lock = strand(
             Lock {
                 wide,
-                thick: 0.07,
-                bulge: 0.075,
+                thick: if wide < 0.1 { 0.016 } else { 0.07 },
+                bulge: if wide < 0.1 { 0.018 } else { 0.075 },
                 root: 0.34,
                 taper: 0.42,
                 tip: 0.05,
-                split: 2,
-                step: 0.14,
+                split: if top { 4 } else { 2 },
+                step: 0.16,
                 round: 1.0,
                 slant: 0.0,
                 seed,
-                rows: 80,
+                rows: 60,
             },
             tile,
             |v, side, up| {

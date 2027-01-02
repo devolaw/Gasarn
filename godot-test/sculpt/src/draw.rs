@@ -279,7 +279,14 @@ pub fn strand(look: Lock, tile: Tile, at: impl Fn(f32, f32, f32) -> Vec3) -> Mes
         } else {
             0.0
         };
-        for e in [-1.0f32, -0.92, -0.72, -0.42, 0.0, 0.42, 0.72, 0.92, 1.0] {
+        let places: &[f32] = if look.wide < 0.05 {
+            &[-1.0, -0.6, 0.0, 0.6, 1.0]
+        } else if n > 1 {
+            &[-1.0, -0.84, -0.45, 0.0, 0.45, 0.84, 1.0]
+        } else {
+            &[-1.0, -0.92, -0.72, -0.42, 0.0, 0.42, 0.72, 0.92, 1.0]
+        };
+        for &e in places {
             let power = mix(6.0, 1.6, look.round.sqrt());
             let deep = (0.01 + look.round * 0.16) * (b - a).min(1.0);
             let drop = short + deep * e.abs().powf(power) - look.slant * mix(a, b, (e + 1.0) / 2.0);

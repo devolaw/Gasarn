@@ -41,35 +41,35 @@ static HEAD_TABLES: LazyLock<Head> = LazyLock::new(|| Head {
         (1.0, 0.05),
         (0.97, 0.24),
         (0.8, 0.53),
-        (0.5, 0.70),
-        (0.2, 0.735),
-        (-0.08, 0.715),
-        (-0.28, 0.692),
-        (-0.42, 0.655),
-        (-0.56, 0.590),
-        (-0.7, 0.492),
-        (-0.8, 0.398),
-        (-0.88, 0.304),
+        (0.5, 0.69),
+        (0.2, 0.715),
+        (-0.08, 0.692),
+        (-0.28, 0.662),
+        (-0.42, 0.622),
+        (-0.56, 0.572),
+        (-0.7, 0.486),
+        (-0.8, 0.396),
+        (-0.88, 0.305),
         (-0.94, 0.222),
-        (-1.0, 0.142),
-        (-1.1, 0.10),
+        (-1.0, 0.135),
+        (-1.1, 0.1),
     ]),
     front: Table::new(&[
         (1.0, 0.05),
         (0.8, 0.5),
         (0.5, 0.745),
-        (0.2, 0.83),
-        (0.03, 0.832),
-        (-0.12, 0.796),
-        (-0.3, 0.762),
-        (-0.42, 0.760),
-        (-0.55, 0.760),
-        (-0.66, 0.746),
-        (-0.74, 0.722),
-        (-0.82, 0.690),
-        (-0.9, 0.660),
-        (-0.95, 0.644),
-        (-1.0, 0.612),
+        (0.2, 0.825),
+        (0.03, 0.822),
+        (-0.12, 0.786),
+        (-0.3, 0.765),
+        (-0.42, 0.768),
+        (-0.55, 0.768),
+        (-0.66, 0.764),
+        (-0.74, 0.756),
+        (-0.82, 0.746),
+        (-0.9, 0.734),
+        (-0.95, 0.712),
+        (-1.0, 0.655),
         (-1.1, 0.47),
     ]),
     back: Table::new(&[
@@ -97,32 +97,36 @@ static HEAD_TABLES: LazyLock<Head> = LazyLock::new(|| Head {
     ]),
     // The profile: a hollow at the eyes, a small nose, and one soft stroke over the lips to the chin.
     line: Table::new(&[
-        (-0.08, 0.808),
-        (-0.2, 0.800),
-        (-0.3, 0.802),
-        (-0.38, 0.820),
-        (-0.44, 0.852),
-        (-0.482, 0.878),
-        (-0.51, 0.884),
-        (-0.54, 0.868),
-        (-0.6, 0.836),
-        (-0.66, 0.815),
-        (-0.7, 0.806),
-        (-0.735, 0.786),
-        (-0.77, 0.776),
-        (-0.82, 0.740),
-        (-0.88, 0.705),
-        (-0.94, 0.678),
-        (-1.0, 0.64),
-        (-1.1, 0.52),
+        (-0.08, 0.806),
+        (-0.2, 0.796),
+        (-0.29, 0.793),
+        (-0.36, 0.806),
+        (-0.43, 0.842),
+        (-0.475, 0.882),
+        (-0.505, 0.902),
+        (-0.53, 0.89),
+        (-0.555, 0.852),
+        (-0.6, 0.828),
+        (-0.655, 0.828),
+        (-0.69, 0.834),
+        (-0.742, 0.822),
+        (-0.79, 0.826),
+        (-0.83, 0.796),
+        (-0.865, 0.784),
+        (-0.91, 0.78),
+        (-0.95, 0.758),
+        (-1.0, 0.685),
+        (-1.1, 0.5),
     ]),
     ridge: Table::new(&[
         (-0.08, 0.05),
         (-0.3, 0.05),
-        (-0.5, 0.072),
-        (-0.58, 0.1),
-        (-0.68, 0.15),
-        (-0.8, 0.17),
+        (-0.42, 0.056),
+        (-0.5, 0.07),
+        (-0.56, 0.085),
+        (-0.62, 0.13),
+        (-0.7, 0.17),
+        (-0.82, 0.17),
         (-1.1, 0.15),
     ]),
     jaw: Table::new(&[
@@ -166,6 +170,14 @@ static HEAD_TABLES: LazyLock<Head> = LazyLock::new(|| Head {
     ]),
 });
 
+/// The line between her lips, and where it ends.
+const MOUTH: f32 = -0.742;
+const LIPS: f32 = 0.094;
+
+fn bow(x: f32) -> f32 {
+    MOUTH + 0.9 * x * x + 0.007 * bell(x, 0.0, 0.020) - 0.007 * (1.0 - (x / LIPS).powi(2)).max(0.0)
+}
+
 fn relief(t: &Head, x: f32, y: f32) -> f32 {
     let a = x.abs();
     let nose = if y > -0.08 {
@@ -173,11 +185,39 @@ fn relief(t: &Head, x: f32, y: f32) -> f32 {
     } else {
         (t.line.at(y) - t.front.at(y)) * step(-0.08, -0.16, y) * bell(x, 0.0, t.ridge.at(y))
     };
-    nose - 0.03 * bell(a, 0.17, 0.11) * bell(y, -0.31, 0.15)
-        - 0.052 * bell(a, 0.40, 0.2) * bell(y, -0.17, 0.14)
-        - 0.042 * bell(a, 0.54, 0.17) * bell(y, -0.36, 0.13)
-        + 0.060 * bell(a, 0.43, 0.19) * bell(y, -0.47, 0.14)
-        - 0.028 * bell(a, 0.30, 0.12) * bell(y, -0.72, 0.13)
+    // The wings of the nose, and the small groove above the lip.
+    let wings = 0.026 * bell(a, 0.050, 0.026) * bell(y, -0.508, 0.026)
+        - 0.010 * bell(a, 0.0, 0.016) * bell(y, -0.625, 0.040);
+    // Lips: the upper one is thin with a small bow, the lower one is fuller.
+    let on = step(1.05, 0.55, a / LIPS);
+    let line = bow(x);
+    let lips = on
+        * (0.021 * bell(y, line + 0.024, 0.021) * (1.0 - 0.25 * bell(x, 0.0, 0.014))
+            + 0.030 * bell(y, line - 0.032, 0.025)
+            - 0.012 * bell(y, line - 0.078, 0.022))
+        - 0.016 * step(1.12, 0.9, a / LIPS) * bell(y, line, 0.0070)
+        - 0.016 * bell(a, LIPS + 0.006, 0.026) * bell(y, line, 0.030);
+    // The lid: round over the eye, with a fold above it, and a soft pad below.
+    let e = to_eye(vec2(x, y));
+    let lid = if e.x > INNER - 0.05 && e.x < OUTER + 0.08 && y > -0.62 && y < 0.1 {
+        let k = e.x.clamp(INNER, OUTER);
+        let ends = step(INNER - 0.05, INNER + 0.06, e.x) * step(OUTER + 0.08, OUTER - 0.05, e.x);
+        let up = e.y - UPPER.at(k);
+        let down = LOWER.at(k) - e.y;
+        ends * (0.016 * bell(up, 0.022, 0.024) - 0.013 * bell(up, 0.056, 0.011)
+            + 0.014 * bell(up, 0.100, 0.035)
+            + 0.011 * bell(down, 0.020, 0.018)
+            - 0.007 * bell(down, 0.060, 0.022))
+    } else {
+        0.0
+    };
+    nose + wings + lips + lid
+        - 0.042 * bell(a, 0.165, 0.085) * bell(y, -0.285, 0.14)
+        - 0.040 * bell(a, 0.40, 0.20) * bell(y, -0.17, 0.14)
+        - 0.032 * bell(a, 0.50, 0.17) * bell(y, -0.34, 0.13)
+        + 0.052 * bell(a, 0.42, 0.18) * bell(y, -0.475, 0.13)
+        + 0.020 * bell(a, 0.30, 0.20) * bell(y, 0.02, 0.07)
+        - 0.020 * bell(a, 0.27, 0.12) * bell(y, -0.72, 0.13)
 }
 
 fn slice(t: &Head, p: Vec3) -> f32 {
@@ -255,38 +295,132 @@ fn face_z(x: f32, y: f32) -> f32 {
 
 // ---- eyes
 
-const EYE: Vec2 = vec2(0.3185, -0.300);
-const WIDE: f32 = 1.05;
-const HIGH: f32 = 1.10;
-const TILT: f32 = 0.05;
-const INNER: f32 = -0.205;
-const OUTER: f32 = 0.215;
+const EYE: Vec2 = vec2(0.360, -0.305);
+const WIDE: f32 = 1.0;
+const HIGH: f32 = 1.0;
+const TILT: f32 = 0.07;
+const INNER: f32 = -0.190;
+const OUTER: f32 = 0.200;
 
 static UPPER: LazyLock<Table> = LazyLock::new(|| {
     Table::new(&[
-        (INNER, -0.040),
-        (-0.175, 0.010),
-        (-0.11, 0.060),
-        (-0.03, 0.080),
-        (0.05, 0.083),
-        (0.12, 0.068),
-        (0.18, 0.038),
-        (OUTER, 0.008),
+        (INNER, -0.055),
+        (-0.165, 0.002),
+        (-0.11, 0.064),
+        (-0.04, 0.094),
+        (0.03, 0.099),
+        (0.10, 0.083),
+        (0.16, 0.046),
+        (OUTER, 0.000),
     ])
 });
 static LOWER: LazyLock<Table> = LazyLock::new(|| {
     Table::new(&[
-        (INNER, -0.040),
-        (-0.18, -0.066),
-        (-0.13, -0.092),
-        (-0.06, -0.108),
-        (0.02, -0.112),
-        (0.09, -0.105),
-        (0.15, -0.082),
-        (0.195, -0.044),
-        (OUTER, 0.008),
+        (INNER, -0.055),
+        (-0.17, -0.076),
+        (-0.12, -0.097),
+        (-0.05, -0.110),
+        (0.03, -0.113),
+        (0.10, -0.101),
+        (0.16, -0.066),
+        (OUTER, 0.000),
     ])
 });
+
+/// Below 0 is the opening between the lids.
+fn opening(p: Vec2) -> f32 {
+    let e = to_eye(p);
+    let x = e.x.clamp(INNER, OUTER);
+    (e.y - UPPER.at(x))
+        .max(LOWER.at(x) - e.y)
+        .max((e.x - x).abs())
+}
+
+// ---- the mouth
+
+/// How far the lower lip goes down when she shouts.
+fn gap(x: f32) -> f32 {
+    0.105 * (1.0 - (x / LIPS).powi(2)).max(0.0).powf(0.85)
+}
+
+/// How far a place of the closed face goes down when the mouth opens.
+fn drop(p: Vec3) -> f32 {
+    let line = bow(p.x.clamp(-LIPS, LIPS));
+    if p.y > line || p.z < -0.2 {
+        return 0.0;
+    }
+    let lip = gap(p.x) * step(-0.92, -0.76, p.y);
+    let jaw = 0.078
+        * bell(p.x, 0.0, 0.46)
+        * step(-0.74, -0.92, p.y)
+        * step(-1.45, -1.03, p.y)
+        * step(-0.15, 0.45, p.z);
+    lip + jaw
+}
+
+/// From the open face to the closed one. The model is made with an open mouth, and then it is shut.
+fn shut(p: Vec3) -> Vec3 {
+    let line = bow(p.x.clamp(-LIPS, LIPS));
+    if p.y >= line || p.z < -0.2 {
+        return p;
+    }
+    if p.y > line - gap(p.x) && p.x.abs() < LIPS {
+        return vec3(p.x, line, p.z);
+    }
+    let mut y = p.y;
+    for _ in 0..12 {
+        y = (p.y + drop(vec3(p.x, y.min(line - 1e-4), p.z))).min(line);
+    }
+    vec3(p.x, y, p.z)
+}
+
+/// The hollow of the open mouth.
+fn hollow(p: Vec3) -> f32 {
+    let line = bow(p.x.clamp(-LIPS, LIPS));
+    let d = (p.y - line)
+        .max(line - gap(p.x) - p.y)
+        .max(p.x.abs() - LIPS);
+    d.max(0.40 - p.z)
+}
+
+/// How far a place of the closed face moves in each expression, in head units. The first one is the
+/// open mouth, which `head` knows better.
+fn moods(p: Vec3) -> [Vec3; 3] {
+    let (a, s) = (p.x.abs(), p.x.signum());
+    let front = step(0.0, 0.35, p.z);
+    let near = |x: f32, y: f32, r: f32| bell(vec2(a - x, p.y - y).length(), 0.0, r) * front;
+    let corner = near(LIPS + 0.01, MOUTH, 0.062);
+    let cheek = near(0.37, -0.52, 0.14);
+    let in_brow = near(0.19, -0.05, 0.13);
+    let out_brow = near(0.47, -0.02, 0.15);
+    let low_lid = near(0.36, -0.44, 0.10) * step(-0.395, -0.43, p.y);
+    [
+        vec3(s * 0.026, 0.036, -0.012) * corner
+            + vec3(s * 0.006, 0.020, 0.010) * cheek
+            + vec3(0.0, 0.012, 0.0) * low_lid
+            + vec3(0.0, 0.010, 0.0) * (in_brow + out_brow),
+        vec3(-s * 0.030, -0.046, 0.012) * in_brow
+            + vec3(0.0, -0.012, 0.0) * out_brow
+            + vec3(s * 0.016, -0.014, -0.004) * corner
+            + vec3(0.0, 0.014, 0.004) * cheek
+            + vec3(0.0, 0.010, 0.0) * low_lid
+            + vec3(0.0, 0.010, 0.004) * near(0.055, -0.50, 0.05),
+        vec3(0.0, 0.046, 0.0) * in_brow + vec3(0.0, 0.040, 0.0) * out_brow,
+    ]
+}
+
+fn give_moods(mesh: &mut Mesh, open: impl Fn(Vec3) -> Vec3) {
+    let all: Vec<[Vec3; 4]> = mesh
+        .points
+        .iter()
+        .map(|p| {
+            let q = (*p - HEAD) / UNIT;
+            let [a, b, c] = moods(q);
+            [open(q) * UNIT, a * UNIT, b * UNIT, c * UNIT]
+        })
+        .collect();
+    mesh.moves = std::array::from_fn(|k| all.iter().map(|m| m[k]).collect());
+}
 
 /// Where a place of the eye is on the face, for her left side.
 fn on_face(x: f32, y: f32) -> Vec2 {
@@ -313,32 +447,32 @@ fn spot(x: f32, y: f32, out: f32) -> Vec3 {
 /// The heavy line of the upper lashes: it stands out like a ledge and ends in a wing.
 fn lashes() -> Vec<Mesh> {
     let band = Table::new(&[
-        (0.0, 0.10),
-        (0.10, 0.30),
-        (0.3, 0.62),
-        (0.5, 0.88),
+        (0.0, 0.08),
+        (0.10, 0.28),
+        (0.3, 0.60),
+        (0.5, 0.86),
         (0.68, 1.0),
-        (0.80, 0.86),
-        (0.9, 0.50),
+        (0.80, 0.90),
+        (0.9, 0.55),
         (1.0, 0.02),
     ]);
     let ledge = Table::new(&[
         (0.0, 0.004),
         (0.2, 0.012),
-        (0.45, 0.030),
-        (0.75, 0.046),
-        (1.0, 0.052),
+        (0.45, 0.028),
+        (0.75, 0.044),
+        (1.0, 0.050),
     ]);
-    let (wing, rise) = (0.272, 0.030);
+    let (wing, rise) = (0.262, 0.020);
     let line = move |t: f32| {
         let x = mix(INNER, wing, t);
-        if x < 0.17 {
-            return vec2(x, UPPER.at(x));
+        if x < 0.165 {
+            return vec2(x, UPPER.at(x) - 0.002);
         }
-        let s = (x - 0.17) / (wing - 0.17);
+        let s = (x - 0.165) / (wing - 0.165);
         vec2(
             x,
-            UPPER.at(0.17) + (x - 0.17) * -0.18 * (1.0 - s) + rise * s * s,
+            UPPER.at(0.165) - 0.002 + (x - 0.165) * -0.62 * (1.0 - 0.75 * s) + rise * s * s,
         )
     };
     let mut points = Vec::new();
@@ -347,7 +481,7 @@ fn lashes() -> Vec<Mesh> {
         let t = j as f32 / (rows - 1) as f32;
         let (p, e) = (line(t), 0.004);
         let way = (line((t + e).min(1.0)) - line((t - e).max(0.0))).normalize();
-        let k = 0.043 * band.at(t);
+        let k = 0.034 * band.at(t);
         let f = ledge.at(t);
         for (h, out) in [
             (-0.006, -0.014),
@@ -367,13 +501,25 @@ fn lashes() -> Vec<Mesh> {
     }
     let n = points.len();
     let mut all = vec![grid("lash", (rows, 6), true, points, vec![Vec2::ZERO; n])];
-    // Single lashes: three small points at the outer corner, and three below.
-    for (a, b, c, w) in [
-        ([0.150, 0.078], [0.205, 0.088], [0.250, 0.112], 0.011),
-        ([0.120, -0.094], [0.146, -0.112], [0.160, -0.134], 0.0075),
-        ([0.155, -0.074], [0.184, -0.090], [0.202, -0.110], 0.0085),
-        ([0.185, -0.046], [0.216, -0.058], [0.240, -0.074], 0.0080),
-    ] {
+    // Single lashes sweep out of the line, longer to the outside, and a few fine ones grow below.
+    #[allow(clippy::type_complexity)] // A table, and not a type for other code.
+    let mut single: Vec<([f32; 2], [f32; 2], [f32; 2], f32)> = Vec::new();
+    for i in 0..7 {
+        let u = i as f32 / 6.0;
+        let at = line(mix(0.38, 0.84, u));
+        let long = mix(0.028, 0.048, u) * (0.85 + 0.3 * (i % 2) as f32);
+        let way = vec2(mix(0.45, 0.95, u), mix(0.85, 0.42, u)).normalize();
+        let b = at + way * long * 0.55 + Vec2::Y * 0.008 * band.at(mix(0.38, 0.84, u));
+        let c = at + way * long + Vec2::Y * mix(0.016, 0.014, u);
+        single.push((at.into(), b.into(), c.into(), mix(0.0050, 0.0068, u)));
+    }
+    for (x, long) in [(0.035, 0.018), (0.075, 0.022), (0.112, 0.027)] {
+        let at = vec2(x, LOWER.at(x) - 0.002);
+        let way = vec2(0.25 + 3.2 * x, -0.9).normalize();
+        let c = at + way * long + Vec2::X * 0.004;
+        single.push((at.into(), (at + way * long * 0.5).into(), c.into(), 0.0036));
+    }
+    for (a, b, c, w) in single {
         let (a, b, c) = (Vec2::from(a), Vec2::from(b), Vec2::from(c));
         let path = |t: f32| a.lerp(b, t).lerp(b.lerp(c, t), t);
         let mut points = Vec::new();
@@ -381,11 +527,12 @@ fn lashes() -> Vec<Mesh> {
             let t = j as f32 / 13.0;
             let way = (path(t + 0.01) - path(t - 0.01)).normalize();
             let k = w * (1.0 - t).powf(0.8) * step(-0.25, 0.25, t);
+            let low = if a.y < 0.0 { 0.25 } else { 1.0 }; // Below they lie on the lid.
             for (h, out) in [(-k, 0.010), (0.0, 0.020), (k, 0.010), (0.0, 0.002)] {
                 points.push(world(spot(
                     path(t).x - way.y * h,
                     path(t).y + way.x * h,
-                    out + 0.012 * t,
+                    (out + 0.012 * t) * low,
                 )));
             }
         }
@@ -415,10 +562,10 @@ fn eyeball() -> Mesh {
             let u = i as f32 / (cols - 1) as f32;
             let v = j as f32 / (rows - 1) as f32;
             let x = mix(INNER - 0.03, OUTER + 0.014, u);
-            let y = mix(LOWER.at(x) - 0.05, UPPER.at(x) + 0.05, v);
+            let y = mix(LOWER.at(x) - 0.03, UPPER.at(x) + 0.05, v);
             let edge = (u.min(1.0 - u) * 4.0).min(v.min(1.0 - v) * 3.0).min(1.0);
-            points.push(world(spot(x, y, -0.014 - 0.042 * step(0.0, 1.0, edge))));
-            uvs.push(vec2(x + 0.004, y + 0.018));
+            points.push(world(spot(x, y, -0.045 - 0.010 * step(0.0, 1.0, edge))));
+            uvs.push(vec2(x + 0.006, y + 0.004));
             lids.push(vec3(
                 0.5 + 2.0 * (UPPER.at(x) - y),
                 0.5 + 2.0 * (y - LOWER.at(x)),
@@ -429,8 +576,8 @@ fn eyeball() -> Mesh {
     let mut ball = grid("eye", (rows, cols), false, points, uvs);
     ball.colors = lids; // How far the lids are, for blinking and for their shadow.
     // Here the normal says where the eye looks, and the line where her left is.
-    ball.normals.fill(vec3(0.16, 0.0, 1.0).normalize());
-    ball.lines.fill(vec3(1.0, 0.0, -0.16).normalize());
+    ball.normals.fill(vec3(0.20, 0.0, 1.0).normalize());
+    ball.lines.fill(vec3(1.0, 0.0, -0.20).normalize());
     ball
 }
 
@@ -453,7 +600,7 @@ fn stroke(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> (f32, f32) {
     best
 }
 
-const SKIN: u32 = 0xffe2d0;
+pub const SKIN: u32 = 0xffe2d0;
 pub const FACE_LOW: Vec2 = vec2(-0.85, -1.75);
 pub const FACE_HIGH: Vec2 = vec2(0.85, 0.75);
 
@@ -465,114 +612,125 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     let mut c = rgb(SKIN);
     let mut bias = 0.5;
     let over = |c: &mut Vec3, color: u32, t: f32| *c = blend(*c, rgb(color), t);
-    // Soft colour on the cheeks, with two small drawn strokes.
-    let blush = ((m - vec2(0.40, -0.545)) / vec2(0.19, 0.085)).length();
-    over(&mut c, 0xff9c8c, 0.30 * step(1.0, 0.0, blush));
-    for i in 0..3 {
-        let x = 0.355 + i as f32 * 0.045;
-        let (d, t) = stroke(
-            m,
-            vec2(x + 0.012, -0.515),
-            vec2(x, -0.535),
-            vec2(x - 0.014, -0.560),
-        );
+    let pi = std::f32::consts::PI;
+    // Soft colour, as an airbrush gives it: cheeks, the sides of the nose, and under the lower lip.
+    let blush = ((m - vec2(0.42, -0.535)) / vec2(0.21, 0.105)).length();
+    over(&mut c, 0xff9a88, 0.30 * step(1.0, 0.0, blush));
+    let nose = ((m - vec2(0.060, -0.47)) / vec2(0.050, 0.085)).length();
+    over(&mut c, 0xf09a86, 0.30 * step(1.0, 0.1, nose));
+    let tip = ((p - vec2(0.0, -0.50)) / vec2(0.060, 0.040)).length();
+    over(&mut c, 0xff9a88, 0.22 * step(1.0, 0.0, tip));
+    let chin = ((p - vec2(0.0, -0.835)) / vec2(0.085, 0.026)).length();
+    over(&mut c, 0xe59a88, 0.34 * step(1.0, 0.1, chin));
+    // The hollow beside the bridge of the nose, and the warm skin around the eyes.
+    let hollow = ((m - vec2(0.135, -0.235)) / vec2(0.075, 0.120)).length();
+    over(&mut c, 0xe79a86, 0.30 * step(1.0, 0.1, hollow));
+    let lid = ((q - vec2(0.05, 0.085)) / vec2(0.27, 0.105)).length();
+    over(&mut c, 0xe8806f, 0.44 * step(1.0, 0.15, lid));
+    let low = ((q - vec2(0.06, -0.135)) / vec2(0.22, 0.060)).length();
+    over(&mut c, 0xee8f80, 0.30 * step(1.0, 0.1, low));
+    // The fold of the lid is thin at the nose and heavy outside.
+    if q.x > INNER - 0.02 && q.x < OUTER + 0.03 {
+        let t = (q.x - INNER + 0.02) / (OUTER - INNER + 0.05);
+        let d = (q.y - UPPER.at(q.x.clamp(INNER, OUTER)) - 0.055 - 0.010 * t).abs();
+        let w = 0.0040 * (t * pi).sin().max(0.0).powf(0.6);
         over(
             &mut c,
-            0xf07f74,
-            0.35 * step(0.0045, 0.002, d - 0.002 * (t * 3.1).sin()),
+            0x93473f,
+            0.85 * step(0.0030, 0.0, d - w) * step(0.05, 0.25, t),
         );
     }
-    // A warm breath of colour around the eyes.
-    let lid = ((q - vec2(0.06, 0.07)) / vec2(0.28, 0.12)).length();
-    over(&mut c, 0xf0917f, 0.34 * step(1.0, 0.2, lid));
-    // The fold of the lid, and the thin lower line.
-    let (d, t) = stroke(
-        q,
-        vec2(-0.120, 0.112),
-        vec2(0.03, 0.172),
-        vec2(0.190, 0.118),
-    );
-    over(
-        &mut c,
-        0xa5574f,
-        0.9 * step(
-            0.0015,
-            0.0,
-            d - 0.0042 * (t * std::f32::consts::PI).sin().max(0.0).powf(0.7),
-        ),
-    );
-    if q.x > INNER && q.x < OUTER {
-        let below = LOWER.at(q.x) - q.y;
-        let w = 0.010 * step(-0.10, 0.12, q.x) + 0.0035;
-        if below > 0.0 && below < w {
-            c = rgb(0x6d3436);
-        }
-        if q.y < UPPER.at(q.x) && q.y > LOWER.at(q.x) {
-            return (c, 0.0);
+    let edge = opening(p);
+    if edge < 0.016 {
+        // The rim of the lids: wet and pink inside, with a fine dark line where the lower lashes grow.
+        let low =
+            q.y < (UPPER.at(q.x.clamp(INNER, OUTER)) + LOWER.at(q.x.clamp(INNER, OUTER))) / 2.0;
+        if edge < 0.002 {
+            c = rgb(if low { 0xf0b0a2 } else { 0x5a2a30 });
+            if edge < -0.020 {
+                c = rgb(0xe3d6dc);
+            }
+        } else if low && q.x > -0.13 {
+            let w = 0.0035 + 0.0065 * step(-0.13, 0.15, q.x);
+            over(
+                &mut c,
+                0x5e2c34,
+                step(0.0020, 0.0, edge - w) * step(-0.13, -0.02, q.x),
+            );
         }
     }
-    // Brows: short strokes, calm and a little firm.
+    // The pink corner beside the nose.
+    let corner = ((q - vec2(INNER + 0.004, -0.056)) / vec2(0.016, 0.012)).length();
+    over(&mut c, 0xe8857c, step(1.0, 0.7, corner));
+    // Brows, drawn hair by hair.
     let (d, t) = stroke(
         m,
-        vec2(0.135, -0.062),
-        vec2(0.34, 0.040),
-        vec2(0.535, -0.040),
+        vec2(0.150, -0.075),
+        vec2(0.345, 0.030),
+        vec2(0.560, -0.030),
     );
-    let w = 0.0185 * step(-0.15, 0.20, t) * mix(1.0, 0.12, t.powf(1.5));
-    over(&mut c, 0x6f86a8, step(0.002, 0.0, d - w));
-    // The nose is only a small shadow under its tip, with a light on it.
+    let w = 0.0190 * step(-0.18, 0.18, t) * mix(1.0, 0.10, t.powf(1.6));
+    let hair_line = 0.5 + 0.5 * (m.x * 520.0 - m.y * mix(700.0, 200.0, t)).sin();
+    over(&mut c, 0x7f95b8, 0.55 * step(0.010, 0.0, d - w));
+    over(
+        &mut c,
+        0x566a92,
+        step(0.0045, -0.0040, d - w + 0.0035 * hair_line),
+    );
+    // The nose: a small warm shade under the tip, nostrils, and light on the bridge and the tip.
+    let under = ((p - vec2(0.012, -0.545)) / vec2(0.062, 0.020)).length();
+    over(&mut c, 0xd98270, 0.60 * step(1.0, 0.35, under));
     let (d, t) = stroke(
-        p,
-        vec2(0.016, -0.478),
-        vec2(0.026, -0.505),
-        vec2(-0.014, -0.512),
+        m,
+        vec2(0.020, -0.535),
+        vec2(0.034, -0.528),
+        vec2(0.046, -0.538),
     );
     over(
         &mut c,
-        0xc06a60,
-        step(0.0015, 0.0, d - 0.0062 * (t * std::f32::consts::PI).sin()),
+        0x8a3f3c,
+        0.9 * step(0.0025, 0.0, d - 0.0038 * (t * pi).sin()),
+    );
+    let (d, t) = stroke(
+        m,
+        vec2(0.066, -0.492),
+        vec2(0.078, -0.512),
+        vec2(0.064, -0.532),
+    );
+    over(
+        &mut c,
+        0xcf7d6e,
+        0.45 * step(0.0035, 0.0, d - 0.002 * (t * pi).sin()),
     );
     over(
         &mut c,
         0xfffaf4,
-        0.9 * step(0.0125, 0.009, p.distance(vec2(-0.008, -0.462))),
+        0.85 * step(0.016, 0.008, p.distance(vec2(-0.010, -0.482))),
     );
-    // The mouth: one line with a light lower lip.
-    let bow = |x: f32| {
-        -0.738 + 0.9 * x * x + 0.006 * bell(x, 0.0, 0.02)
-            - 0.006 * (1.0 - (x / 0.09).powi(2)).max(0.0)
-    };
-    let x = p.x / 0.098;
-    if x.abs() < 1.0 {
-        let w = 0.0078 * (1.0 - x * x).powf(0.5) + 0.0042 * bell(x.abs(), 0.97, 0.10);
-        let lip = (((p - vec2(0.0, -0.764)) / vec2(0.056, 0.021)).length() - 1.0) * 0.02;
-        over(&mut c, 0xf3968c, 0.62 * step(0.003, 0.0, lip));
+    let bridge = ((p - vec2(-0.012, -0.36)) / vec2(0.010, 0.085)).length();
+    over(&mut c, 0xfff6ee, 0.55 * step(1.0, 0.2, bridge));
+    // The mouth has a dark line, a thin upper lip, and a fuller lower one that shines.
+    let x = p.x / LIPS;
+    if x.abs() < 1.08 {
+        let line = bow(p.x);
+        let arc = (1.0 - (x / 1.02).powi(2)).max(0.0);
+        let peak = 0.034 * arc.powf(0.75) * (1.0 - 0.22 * bell(p.x, 0.0, 0.014));
+        let full = 0.052 * arc.powf(0.62);
+        let up = p.y - line;
+        let upper = step(0.0030, -0.0015, up - peak) * step(-0.002, 0.0, up);
+        let lower = step(0.0060, -0.0060, -up - full) * step(0.002, 0.0, up);
+        over(&mut c, 0xe07f78, 0.80 * upper);
+        over(&mut c, 0xf3a095, 0.80 * lower);
+        over(&mut c, 0xd06a68, 0.40 * lower * step(0.022, 0.0, -up));
+        let shine = ((p - vec2(-0.014, line - 0.030)) / vec2(0.034, 0.0075)).length();
+        over(&mut c, 0xfff0ea, 0.75 * step(1.0, 0.55, shine));
+        let w = 0.0052 * arc.powf(0.4) + 0.0040 * bell(x.abs(), 0.97, 0.08);
         over(
             &mut c,
-            0xffe9e0,
-            0.8 * step(
-                1.0,
-                0.8,
-                ((p - vec2(0.008, -0.758)) / vec2(0.020, 0.005)).length(),
-            ),
-        );
-        over(
-            &mut c,
-            0x8c3138,
-            step(0.0020, 0.0, (p.y - bow(p.x)).abs() - w),
+            0x7c2731,
+            step(0.0022, 0.0, up.abs() - w) * step(1.06, 1.0, x.abs()),
         );
     }
-    let (d, t) = stroke(
-        p,
-        vec2(-0.030, -0.798),
-        vec2(0.0, -0.803),
-        vec2(0.030, -0.798),
-    );
-    over(
-        &mut c,
-        0xdb9385,
-        0.8 * step(0.002, 0.0, d - 0.004 * (t * std::f32::consts::PI).sin()),
-    );
     // A small mole under her right eye: her mark.
     if side < 0.0 {
         over(
@@ -587,11 +745,88 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     (c, bias)
 }
 
+/// Gives triangles that are only partly in the mouth their own points, with the paint of the lips.
+fn split_uv(mut mesh: Mesh, inside: &[bool], paint: impl Fn(Vec3) -> Vec2) -> Mesh {
+    let mut new = std::collections::HashMap::new();
+    for k in 0..mesh.faces.len() {
+        let f = mesh.faces[k];
+        if f.iter().all(|i| inside[*i as usize]) {
+            continue;
+        }
+        for (c, i) in f.iter().enumerate() {
+            let i = *i as usize;
+            if !inside[i] {
+                continue;
+            }
+            let id = *new.entry(i).or_insert_with(|| {
+                mesh.points.push(mesh.points[i]);
+                mesh.normals.push(mesh.normals[i]);
+                mesh.lines.push(mesh.lines[i]);
+                mesh.colors.push(mesh.colors[i]);
+                mesh.shade.push(mesh.shade[i]);
+                mesh.uvs.push(paint((mesh.points[i] - HEAD) / UNIT));
+                for m in &mut mesh.moves {
+                    m.push(m[i]);
+                }
+                mesh.points.len() as u32 - 1
+            });
+            mesh.faces[k][c] = id;
+        }
+    }
+    mesh
+}
+
+/// Teeth and tongue. They only show when she opens her mouth.
+fn mouth_parts(page: &Page) -> Vec<Mesh> {
+    let arch = |x: f32| 0.752 - 5.0 * x * x;
+    let row = |low: bool| {
+        move |p: Vec3| {
+            let q = (p - HEAD) / UNIT;
+            let (a, b) = if low {
+                (MOUTH - 0.040, MOUTH - 0.070)
+            } else {
+                (MOUTH + 0.030, MOUTH - 0.020)
+            };
+            let tooth = ((q.x / 0.030).fract().abs() - 0.5).abs() * 2.0;
+            let d = (q.z - arch(q.x)).abs() - 0.012 + 0.006 * step(0.90, 1.0, tooth);
+            (d.max(q.y - a).max(b - q.y).max(q.x.abs() - 0.088) * UNIT).max(-1.0)
+        }
+    };
+    let tongue = |p: Vec3| {
+        let q = (p - HEAD) / UNIT;
+        ellipsoid(
+            q,
+            vec3(0.0, MOUTH - 0.070, 0.600),
+            vec3(0.070, 0.026, 0.130),
+        ) * UNIT
+    };
+    let (low, high) = (
+        world(vec3(-0.13, -0.95, 0.40)),
+        world(vec3(0.13, -0.66, 0.84)),
+    );
+    let mut all = Vec::new();
+    for (shape, color, move_down) in [
+        (&row(false) as &Shape, 0xfdf6f0, 0.0),
+        (&row(true) as &Shape, 0xf0e4e0, 0.078),
+        (&tongue as &Shape, 0xe0747a, 0.060),
+    ] {
+        let mut mesh = skin("toon", shape, low, high, 0.0007, &|_, _| rgb(color))
+            .lighter(0.00003)
+            .inked(page.white());
+        mesh.normals.fill(vec3(0.0, 0.3, 1.0).normalize());
+        mesh.lines.fill(Vec3::ZERO);
+        give_moods(&mut mesh, |_| vec3(0.0, -move_down, 0.0));
+        mesh.moves[1..].iter_mut().for_each(|m| m.fill(Vec3::ZERO));
+        all.push(mesh);
+    }
+    all
+}
+
 /// Her head. `hair` are the locks that throw a shadow on the face.
 pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
     let mask = Mask::new(hair);
     let size = FACE_HIGH - FACE_LOW;
-    let tile = page.tile(1300, (1300.0 * size.y / size.x) as usize, |u, v| {
+    let tile = page.tile(1900, (1900.0 * size.y / size.x) as usize, |u, v| {
         face_ink(
             vec2(
                 mix(FACE_LOW.x, FACE_HIGH.x, u),
@@ -600,19 +835,35 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
             &|p| mask.at(p),
         )
     });
-    let shape = |p: Vec3| bust((p - HEAD) / UNIT) * UNIT;
+    // Made with an open mouth and with openings for the eyes, so that lids and lips have real edges.
     let cut = |p: Vec3| {
         let q = (p - HEAD) / UNIT;
-        both(shape(p), (q.y - 0.68).max(-1.72 - q.y) * UNIT, 0.001)
+        let d = carve(bust(shut(q)), hollow(q), 0.012);
+        let eye = if q.z > 0.3 && q.y > -0.55 && q.y < -0.05 && q.x.abs() < 0.7 {
+            opening(vec2(q.x, q.y)).max(face_z(q.x, q.y) - 0.20 - q.z)
+        } else {
+            0.05
+        };
+        let d = carve(d, eye, 0.012);
+        both(d * UNIT, (q.y - 0.68).max(-1.72 - q.y) * UNIT, 0.001)
     };
-    let mut skin = skin(
-        "skin",
-        &cut,
-        world(vec3(-0.95, -1.78, -0.98)),
-        world(vec3(0.95, 0.74, 1.06)),
-        0.0017,
-        &|_, _| Vec3::ONE,
-    );
+    let low = world(vec3(-0.95, -1.78, -0.98));
+    let high = world(vec3(0.95, 0.74, 1.06));
+    let mut skin = skin("skin", &cut, low, high, 0.00105, &|_, _| Vec3::ONE);
+    // Shut the mouth, and remember the way back.
+    let mut back_open = Vec::with_capacity(skin.points.len());
+    let mut inside = Vec::with_capacity(skin.points.len());
+    for p in &mut skin.points {
+        let q = (*p - HEAD) / UNIT;
+        let closed = shut(q);
+        let in_mouth =
+            q.x.abs() < LIPS + 0.01 && hollow(q) < 0.018 && q.z < face_z(q.x, MOUTH) - 0.022;
+        inside.push(in_mouth);
+        back_open.push((q - closed) * UNIT);
+        *p = world(closed);
+    }
+    give_moods(&mut skin, |_| Vec3::ZERO);
+    skin.moves[0] = back_open;
     skin.lines = skin.normals.clone();
     for i in 0..skin.points.len() {
         let q = (skin.points[i] - HEAD) / UNIT;
@@ -620,19 +871,36 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
             (q.x - FACE_LOW.x) / size.x,
             1.0 - (q.y - FACE_LOW.y) / size.y,
         );
-        // On the face the light sees only an egg, so the nose and the cheeks make no dirty shade.
+        // On the face the light sees mostly an egg, with a part of the real nose, lips and lids in it.
         let n = skin.normals[i];
         let egg = vec3(q.x * 0.95, q.y * 0.42 + 0.12, q.z * 0.95 + 0.12).normalize();
         let on = step(0.05, 0.35, q.z) * step(-0.35, 0.05, n.y + 0.45) * step(-1.08, -0.98, q.y);
         // Red says how much shadows of other things show. On the face they are painted instead.
         skin.colors[i] = vec3(
-            1.0 - step(-1.12, -1.0, q.y) * step(-0.05, 0.15, q.z),
+            0.3 - 0.3 * step(-1.12, -1.0, q.y) * step(-0.05, 0.15, q.z),
             1.0,
             1.0,
         );
-        skin.normals[i] = n.lerp(egg, on).normalize_or(egg);
+        skin.normals[i] = n.lerp(egg, on * 0.60).normalize_or(egg);
+        if inside[i] {
+            skin.normals[i] = Vec3::Y;
+            skin.lines[i] = Vec3::ZERO; // No ink line may grow out of the mouth.
+        }
     }
-    let skin = skin.lighter(0.00003);
+    let mouth = page.tile(8, 8, |_, _| (rgb(0x7a2630), 0.5));
+    for i in 0..skin.points.len() {
+        if inside[i] {
+            skin.uvs[i] = mouth.at(0.5, 0.5);
+        }
+    }
+    // Triangles at the edge of the mouth belong to the lips.
+    let mut skin = split_uv(skin, &inside, |q| {
+        tile.at(
+            (q.x - FACE_LOW.x) / size.x,
+            1.0 - (q.y - FACE_LOW.y) / size.y,
+        )
+    });
+    skin = skin.lighter(0.000018);
     // The picture is only for the front. Behind the ears is plain skin.
     let back = |f: &[u32; 3]| {
         f.iter()
@@ -644,9 +912,11 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
     let plain = page.tile(8, 8, |_, _| (rgb(SKIN), 0.5));
     behind.uvs.fill(plain.at(0.5, 0.5));
     let mut all = vec![front, behind];
+    all.extend(mouth_parts(page));
     let mut parts = vec![eyeball()];
     for mut lash in lashes() {
         lash.colors.fill(rgb(0x2b2233));
+        give_moods(&mut lash, |_| Vec3::ZERO);
         parts.push(lash);
     }
     for part in parts {

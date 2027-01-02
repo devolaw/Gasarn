@@ -77,6 +77,23 @@ func _swing(from: Vector3, to: Vector3, _pole: Vector3) -> Basis:
 	return Basis(axis.normalized(), from.angle_to(to))
 
 
+# Helpers that keep joints full. `helper` takes half of the turn between two bones, and moves `out` a
+# little as the joint closes, as an elbow or a kneecap does.
+func ease(helper: String, first: String, second: String, out := Vector3.ZERO) -> void:
+	var a := at(first).basis.get_rotation_quaternion()
+	var b := at(second)
+	var c := b.basis.get_rotation_quaternion()
+	var half := Basis(a.slerp(c, 0.5))
+	place(helper, Transform3D(half, b.origin + half * out * sin(a.angle_to(c) * 0.5)))
+
+
+# The roll of a hand runs along the whole forearm. `way` is the direction of the forearm in the rest pose.
+func roll(helper: String, arm: String, hand: String, way: Vector3) -> void:
+	var q := (at(arm).basis.inverse() * at(hand).basis).get_rotation_quaternion()
+	var angle := 2.0 * atan2(Vector3(q.x, q.y, q.z).dot(way), q.w)
+	place(helper, Transform3D(at(arm).basis * Basis(way, wrapf(angle, -PI, PI) * 0.9), at(hand).origin))
+
+
 # A row of bones that swings: a braid, or a part of a coat. `bend` is the most that one joint may turn.
 func add_chain(bones: Array[String], tip: Vector3, stiff: float, heavy: float, bend := PI) -> void:
 	var points: Array[Vector3] = []
@@ -111,6 +128,9 @@ func swing(delta: float, body: Transform3D, wind: Vector3, push_out: Callable) -
 			var angle := straight.angle_to(way)
 			if angle > chain.bend:
 				way = straight.slerp(way, chain.bend / angle).normalized()
+				# The limit may have put it back into her, so it has to come out once more.
+				var free: Vector3 = body * push_out.call(body.affine_inverse() * (chain.now[i - 1] + way * long))
+				way = (free - chain.now[i - 1]).normalized()
 			so_far = _swing(straight, way, Vector3.UP) * so_far
 			chain.now[i] = chain.now[i - 1] + way * long
 		var back := body.affine_inverse()

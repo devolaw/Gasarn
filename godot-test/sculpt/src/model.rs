@@ -21,7 +21,12 @@ pub struct Mesh {
     pub faces: Vec<[u32; 3]>,
     /// Where ink lines grow to. Light uses `normals`, which may be calmer than the real surface.
     pub lines: Vec<Vec3>,
+    /// How far each point moves for each expression in `FACES`, and empty for things without a face.
+    pub moves: [Vec<Vec3>; 4],
 }
+
+/// The expressions of a face. Play mixes them.
+pub const FACES: [&str; 4] = ["open", "smile", "strain", "lift"];
 
 #[derive(Clone)]
 pub struct Bone {
@@ -249,6 +254,9 @@ impl Mesh {
         self.joints.extend(other.joints);
         self.weights.extend(other.weights);
         self.lines.extend(other.lines);
+        for (a, b) in self.moves.iter_mut().zip(other.moves) {
+            a.extend(b);
+        }
         self.faces
             .extend(other.faces.iter().map(|f| f.map(|i| i + base)));
     }
@@ -263,6 +271,9 @@ impl Mesh {
         for l in &mut self.lines {
             *l = (by * *l).normalize();
         }
+        for m in self.moves.iter_mut().flatten() {
+            *m = by * *m;
+        }
         self
     }
 
@@ -273,6 +284,7 @@ impl Mesh {
             .iter_mut()
             .chain(&mut self.normals)
             .chain(&mut self.lines)
+            .chain(self.moves.iter_mut().flatten())
         {
             p.x = -p.x;
         }
@@ -334,6 +346,11 @@ impl Mesh {
         self.colors = order.iter().map(|i| self.colors[*i]).collect();
         self.shade = order.iter().map(|i| self.shade[*i]).collect();
         self.uvs = order.iter().map(|i| self.uvs[*i]).collect();
+        for m in &mut self.moves {
+            if !m.is_empty() {
+                *m = order.iter().map(|i| m[*i]).collect();
+            }
+        }
         if !self.lines.is_empty() {
             self.lines = order.iter().map(|i| self.lines[*i]).collect();
         }
@@ -370,6 +387,31 @@ impl Mesh {
                 (1.0 - 1.35 * closed / total).clamp(0.0, 1.0)
             })
             .collect();
+    }
+
+    /// Ties every point to the bones that `carried` names for its place. At most four count.
+    pub fn tie_by(&mut self, carried: impl Fn(Vec3) -> Vec<(usize, f32)> + Sync) {
+        let tied: Vec<([u16; 4], [f32; 4])> = self
+            .points
+            .par_iter()
+            .map(|p| {
+                let mut all: Vec<(usize, f32)> = Vec::new();
+                for (bone, share) in carried(*p) {
+                    match all.iter_mut().find(|a| a.0 == bone) {
+                        Some(a) => a.1 += share,
+                        None => all.push((bone, share)),
+                    }
+                }
+                all.sort_by(|a, b| b.1.total_cmp(&a.1));
+                all.resize(4, (all[0].0, 0.0));
+                let sum: f32 = all.iter().map(|a| a.1).sum();
+                (
+                    std::array::from_fn(|i| all[i].0 as u16),
+                    std::array::from_fn(|i| all[i].1 / sum),
+                )
+            })
+            .collect();
+        (self.joints, self.weights) = tied.into_iter().unzip();
     }
 
     /// Ties every point to the nearest of these bones. A higher `grip` bends more sharply.
@@ -430,16 +472,21 @@ pub fn save(
     path: &Path,
     meshes: Vec<Mesh>,
     bones: &[Bone],
-    picture: Option<&[u8]>,
+    pictures: &[Vec<u8>],
 ) -> std::io::Result<()> {
-    let mut groups: BTreeMap<String, Mesh> = BTreeMap::new();
+    // Parts with expressions become a second mesh, because all parts of one mesh need the same ones.
+    let mut groups: BTreeMap<(bool, String), Mesh> = BTreeMap::new();
     for mesh in meshes {
-        groups.entry(mesh.material.clone()).or_default().join(mesh);
+        let face = !mesh.moves[0].is_empty();
+        groups
+            .entry((face, mesh.material.clone()))
+            .or_default()
+            .join(mesh);
     }
     let mut file = Buffer::default();
-    let mut primitives = Vec::new();
+    let mut primitives = [Vec::new(), Vec::new()];
     let mut total = 0;
-    for (i, mesh) in groups.values().enumerate() {
+    for (i, ((face, _), mesh)) in groups.iter().enumerate() {
         total += mesh.faces.len();
         let (low, high) = mesh
             .points
@@ -489,16 +536,29 @@ pub fn save(
             .flat_map(u32::to_le_bytes)
             .collect();
         let indices = file.add(&faces, 5125, "SCALAR", mesh.faces.len() * 3, 34963);
-        primitives.push(json!({"attributes": attributes, "indices": indices, "material": i}));
-    }
-    let mut materials: Vec<Value> = groups.keys().map(|name| json!({"name": name})).collect();
-    if let Some(png) = picture {
-        let view = file.add_raw(png);
-        for m in &mut materials {
-            m["pbrMetallicRoughness"] = json!({"baseColorTexture": {"index": 0}});
+        let mut one = json!({"attributes": attributes, "indices": indices, "material": i});
+        if *face {
+            one["targets"] = mesh
+                .moves
+                .iter()
+                .map(|m| json!({"POSITION": file.floats(m.iter().flat_map(|p| p.to_array()), "VEC3", 3)}))
+                .collect();
         }
-        file.picture = Some(view);
+        primitives[usize::from(*face)].push(one);
     }
+    // Hair has its own picture, if there are two.
+    let mut materials: Vec<Value> = groups.keys().map(|k| json!({"name": k.1})).collect();
+    for png in pictures {
+        let view = file.add_raw(png);
+        file.pictures.push(view);
+    }
+    if !pictures.is_empty() {
+        for (m, key) in materials.iter_mut().zip(groups.keys()) {
+            let i = usize::from(key.1 == "hair").min(pictures.len() - 1);
+            m["pbrMetallicRoughness"] = json!({"baseColorTexture": {"index": i}});
+        }
+    }
+    let mut shapes = vec![json!({"primitives": primitives[0]})];
     let mut nodes = vec![json!({"name": "model", "mesh": 0})];
     let mut top = vec![json!(0)];
     let mut skins = json!(null);
@@ -529,15 +589,29 @@ pub fn save(
             json!([{"joints": (1..=bones.len()).collect::<Vec<_>>(), "inverseBindMatrices": back}]);
         nodes[0]["skin"] = json!(0);
     }
+    if !primitives[1].is_empty() {
+        shapes.push(
+            json!({"primitives": primitives[1], "weights": vec![0.0; FACES.len()],
+            "extras": {"targetNames": FACES}}),
+        );
+        top.push(json!(nodes.len()));
+        nodes.push(json!({"name": "face", "mesh": 1, "skin": 0}));
+    }
     let mut document = json!({
         "asset": {"version": "2.0", "generator": "Gasarn sculpt"},
         "scene": 0, "scenes": [{"nodes": top}], "nodes": nodes,
-        "meshes": [{"primitives": primitives}], "materials": materials,
+        "meshes": shapes, "materials": materials,
         "accessors": file.accessors, "bufferViews": file.views, "buffers": [{"byteLength": file.bytes.len()}],
     });
-    if let Some(view) = file.picture {
-        document["images"] = json!([{"bufferView": view, "mimeType": "image/png"}]);
-        document["textures"] = json!([{"source": 0}]);
+    if !file.pictures.is_empty() {
+        document["images"] = file
+            .pictures
+            .iter()
+            .map(|view| json!({"bufferView": view, "mimeType": "image/png"}))
+            .collect();
+        document["textures"] = (0..file.pictures.len())
+            .map(|i| json!({"source": i}))
+            .collect();
     }
     if !skins.is_null() {
         document["skins"] = skins;
@@ -563,7 +637,7 @@ struct Buffer {
     bytes: Vec<u8>,
     views: Vec<Value>,
     accessors: Vec<Value>,
-    picture: Option<usize>,
+    pictures: Vec<usize>,
 }
 
 impl Buffer {

@@ -12,9 +12,9 @@ use std::sync::LazyLock;
 pub const SHOULDER: Vec3 = vec3(0.122, 1.392, -0.022);
 pub const ELBOW: Vec3 = vec3(0.272, 1.170, -0.032);
 pub const WRIST: Vec3 = vec3(0.400, 0.970, 0.008);
-const HIP: Vec3 = vec3(0.076, 0.925, -0.004);
-const KNEE: Vec3 = vec3(0.086, 0.505, 0.008);
-const ANKLE: Vec3 = vec3(0.090, 0.092, -0.022);
+pub const HIP: Vec3 = vec3(0.076, 0.925, -0.004);
+pub const KNEE: Vec3 = vec3(0.086, 0.505, 0.008);
+pub const ANKLE: Vec3 = vec3(0.090, 0.092, -0.022);
 
 const AMBER: u32 = 0xf78f16;
 const NAVY: u32 = 0x27345c;
@@ -77,8 +77,24 @@ pub fn bones() -> Vec<Bone> {
         );
         add(&name("forearm"), &name("upper_arm"), on(ELBOW), on(WRIST));
         add(&name("hand"), &name("forearm"), on(WRIST), on(palm));
+        // Helpers. Half of a bend, or half of a roll, goes to them, so that no joint gets thin.
+        add(&name("deltoid"), &name("shoulder"), on(SHOULDER), on(ELBOW));
+        add(&name("elbow"), &name("upper_arm"), on(ELBOW), on(WRIST));
+        add(&name("twist"), &name("forearm"), on(WRIST), on(palm));
+        for (finger, from, to) in crate::hand::finger_bones() {
+            let (part, k) = finger.split_once('_').expect("fingers are numbered");
+            let k: usize = k.parse().expect("fingers are numbered");
+            let parent = if k == 1 {
+                name("hand")
+            } else {
+                name(&format!("{part}_{}", k - 1))
+            };
+            add(&name(&finger), &parent, on(from), on(to));
+        }
         add(&name("thigh"), "hips", on(HIP), on(KNEE));
         add(&name("shin"), &name("thigh"), on(KNEE), on(ANKLE));
+        add(&name("groin"), "hips", on(HIP), on(KNEE));
+        add(&name("knee"), &name("thigh"), on(KNEE), on(ANKLE));
         add(
             &name("foot"),
             &name("shin"),
@@ -237,6 +253,24 @@ fn leg(q: Vec3) -> f32 {
     leg_by(q, 0.0)
 }
 
+/// The tight suit folds where she bends: in the groin, over the knee, behind it, and at the waist.
+fn suit_folds(q: Vec3) -> f32 {
+    let wild = noise(q * 30.0 + 2.0) - 0.5;
+    // From the crotch up to the outside of the hip.
+    let r = q - vec3(0.018, 0.868, 0.0);
+    let hip = crest(r.y.atan2(r.x) * 2.1 + wild * 0.5 + 0.15)
+        * step(0.045, 0.075, r.truncate().length())
+        * step(0.125, 0.060, r.truncate().length())
+        * step(-0.03, 0.03, q.z);
+    let knee = crest((q.y - KNEE.y) * 52.0 + 0.5 * (q.x - KNEE.x).abs() * 30.0 + wild * 0.6)
+        * (-((q.y - KNEE.y - 0.012) / 0.050).powi(2)).exp()
+        * step(0.030, -0.020, q.z - KNEE.z);
+    let waist = crest(q.y * 46.0 + 0.45 * (q.x * 40.0).cos() + wild * 0.7)
+        * (-((q.y - 1.125) / 0.040).powi(2)).exp()
+        * step(0.030, 0.075, q.x);
+    0.0013 * hip + 0.0034 * knee + 0.0022 * waist
+}
+
 /// The dark suit, with a high collar and a little roundness where the legs begin.
 fn suit(p: Vec3) -> f32 {
     let collar = cone(
@@ -246,7 +280,8 @@ fn suit(p: Vec3) -> f32 {
         0.046,
         0.0375,
     );
-    let d = melt(body(p), leg(on_both(p)), 0.016);
+    let q = on_both(p);
+    let d = melt(body(p), leg(q), 0.016) - suit_folds(q);
     melt(
         both(d, p.y - 1.45, 0.01),
         both(collar, p.y - 1.474, 0.004),
@@ -278,7 +313,18 @@ fn jacket_solid(p: Vec3) -> f32 {
         ),
         0.05,
     );
-    d - 0.005 * step(1.24, 1.15, p.y) * (1.0 + 0.5 * (p.z.atan2(p.x) * 7.0).sin())
+    // Folds run from the armpit to the middle, and the cloth gathers over the hem.
+    let wild = noise(p * 22.0 + 9.0) - 0.5;
+    let from = q - vec3(0.118, 1.345, 0.0);
+    let fan = crest(from.y.atan2(-from.x) * 1.9 + wild * 0.5 + if p.z > 0.0 { 0.1 } else { 0.5 })
+        * step(0.040, 0.085, from.length())
+        * step(0.150, 0.080, from.length())
+        * step(0.030, -0.010, from.y);
+    let a = p.z.atan2(p.x);
+    let gather = crest(a * 2.55 + 0.5 * (p.y * 30.0).sin() + wild * 0.6)
+        * step(1.260, 1.180, p.y)
+        * step(1.155, 1.170, p.y);
+    d - 0.0045 * step(1.24, 1.16, p.y) - 0.0034 * fan - 0.0050 * gather
 }
 
 fn jacket(p: Vec3) -> f32 {
@@ -308,131 +354,141 @@ fn arm_way() -> Vec3 {
     (WRIST - ELBOW).normalize()
 }
 
+/// A soft crest with a flat valley beside it, once in every 1 of `x`. This is how cloth folds.
+fn crest(x: f32) -> f32 {
+    (0.5 + 0.5 * (x * TAU).cos()).powf(2.6)
+}
+
+/// Where a place is on a limb: metres from `a` to `b`, and the angle around it. 0 looks at `front`.
+fn around(q: Vec3, a: Vec3, b: Vec3, front: Vec3) -> (f32, f32) {
+    let way = (b - a).normalize();
+    let r = q - a;
+    let t = r.dot(way);
+    let x = (front - way * front.dot(way)).normalize();
+    let r = r - way * t;
+    (t, r.dot(way.cross(x)).atan2(r.dot(x)))
+}
+
+/// The folds of a sleeve: wide ones that hang from the shoulder, a fan of sharp ones around the elbow,
+/// and cloth that gathers above the cuff.
+fn sleeve_folds(q: Vec3) -> f32 {
+    let (t, a) = around(q, SHOULDER, ELBOW, Vec3::Z);
+    let (s, b) = around(q, ELBOW, WRIST, Vec3::Z);
+    let wild = noise(q * 26.0 + 4.0) - 0.5;
+    // From the top of the shoulder down and around to the back.
+    let hang = crest(t * 15.0 - a / TAU * 2.0 + wild * 0.5 + 0.2)
+        * step(0.02, 0.07, t)
+        * step(0.20, 0.12, t)
+        * (0.35 + 0.65 * crest(a / TAU + 0.35));
+    // The elbow: folds run from both sides into the hollow of the arm.
+    let bent = (q - ELBOW).dot(((ELBOW - SHOULDER).normalize() + arm_way()).normalize());
+    let hollow = 0.5 + 0.5 * (b - 0.5).cos();
+    let fan = crest(bent * 38.0 + 0.55 * (b - 0.5).cos() + wild * 0.7)
+        * (-(bent / 0.055).powi(2)).exp()
+        * (0.30 + 0.70 * hollow);
+    // Above the cuff it lies in uneven rings.
+    let rings = crest(s * 44.0 + 0.55 * (b * 2.0 + 0.7).sin() + 0.35 * (b * 3.0).cos())
+        * step(0.095, 0.150, s)
+        * (0.55 + 0.45 * (b + 1.0).sin());
+    0.0058 * hang + 0.0066 * fan + 0.0060 * rings
+}
+
 fn sleeve(q: Vec3) -> f32 {
     let along = (q - ELBOW).dot(arm_way());
-    let upper = cone(q, SHOULDER - vec3(0.006, 0.0, 0.0), ELBOW, 0.050, 0.0455);
-    let lower = cone(q, ELBOW, WRIST, 0.0455, 0.0500);
-    let puff = ellipsoid(q, ELBOW + arm_way() * 0.13, vec3(0.056, 0.065, 0.054));
-    let d = melt(melt(upper, lower, 0.03), puff, 0.04) - folds(q, ELBOW, 0.08) * 0.004;
-    both(d, along - 0.185, 0.008)
+    let upper = cone(q, SHOULDER - vec3(0.006, 0.0, 0.0), ELBOW, 0.0445, 0.0370);
+    let lower = cone(q, ELBOW, ELBOW + arm_way() * 0.15, 0.0370, 0.0385);
+    // The point of the elbow, and loose cloth that hangs over the cuff.
+    let point = sphere(q, ELBOW + vec3(0.004, -0.006, -0.012), 0.0300);
+    let loose = ellipsoid(q, ELBOW + arm_way() * 0.158, vec3(0.0425, 0.044, 0.0425));
+    let d = melt(melt(melt(upper, lower, 0.02), point, 0.012), loose, 0.030);
+    both(d - sleeve_folds(q), along - 0.188, 0.008)
 }
 
 fn cuff(q: Vec3) -> f32 {
-    let (a, b) = (ELBOW + arm_way() * 0.172, ELBOW + arm_way() * 0.212);
-    let solid = rod(q, a, b, 0.0430, 0.006);
+    let (a, b) = (ELBOW + arm_way() * 0.176, ELBOW + arm_way() * 0.208);
+    let solid = rod(q, a, b, 0.0345, 0.005);
     carve(
         solid,
-        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0345, 0.003),
+        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0285, 0.003),
         0.003,
     )
 }
 
-/// A gloved hand that is closed around a handle.
-fn hand(q: Vec3) -> f32 {
-    let dir = arm_way();
-    let out = (Vec3::Z - dir * dir.z).normalize(); // To the thumb.
-    let side = dir.cross(out);
-    let inward = if side.x < 0.0 { side } else { -side };
-    let at =
-        |along: f32, thumb: f32, inside: f32| WRIST + dir * along + out * thumb + inward * inside;
-    let mut d = cone(
-        q,
-        at(-0.055, 0.0, 0.0),
-        at(0.016, 0.001, 0.0),
-        0.0250,
-        0.0205,
-    );
-    // The glove gets wide under the cuff, so that no gap shows.
-    d = melt(
-        d,
-        cone(
-            q,
-            at(-0.040, 0.0, 0.0),
-            at(-0.010, 0.0, 0.0),
-            0.0268,
-            0.0245,
-        ),
-        0.012,
-    );
-    d = melt(
-        d,
-        cone(
-            q,
-            at(0.036, 0.015, 0.0),
-            at(0.074, 0.021, 0.0),
-            0.0150,
-            0.0128,
-        ),
-        0.022,
-    );
-    d = melt(
-        d,
-        cone(
-            q,
-            at(0.034, -0.012, 0.0),
-            at(0.068, -0.019, 0.0),
-            0.0145,
-            0.0118,
-        ),
-        0.022,
-    );
-    for i in 0..4 {
-        let t = 0.0240 - i as f32 * 0.0156;
-        let long = [1.0, 1.08, 1.02, 0.84][i];
-        let r = [0.0082, 0.0085, 0.0081, 0.0073][i];
-        let knuckle = at(0.082 - 0.004 * (i as f32 - 1.0).abs(), t, -0.002);
-        let middle = knuckle + dir * 0.030 * long + inward * 0.024 * long;
-        let end = middle - dir * 0.006 * long + inward * 0.027 * long;
-        let tip = end - dir * 0.021 * long + inward * 0.004;
-        let finger = melt(
-            melt(
-                cone(q, knuckle, middle, r, r * 0.92),
-                cone(q, middle, end, r * 0.92, r * 0.84),
-                0.005,
-            ),
-            cone(q, end, tip, r * 0.84, r * 0.70),
-            0.005,
-        );
-        d = melt(d, finger, 0.004);
-    }
-    let (base, joint, tip) = (
-        at(0.024, 0.022, 0.006),
-        at(0.052, 0.041, 0.022),
-        at(0.077, 0.035, 0.044),
-    );
-    let thumb = melt(
-        cone(q, base, joint, 0.0140, 0.0098),
-        cone(q, joint, tip, 0.0098, 0.0074),
-        0.005,
-    );
-    melt(d, thumb, 0.012)
+// ---- which bone carries what
+
+/// The three parts of a joint: before it, the helper in the middle, and after it.
+fn joint(x: f32, wide: f32) -> [f32; 3] {
+    let a = 1.0 - step(-wide, 0.0, x);
+    let c = step(0.0, wide, x);
+    [a, 1.0 - a - c, c]
 }
 
-/// A plate that guards the back of the hand, and one on each finger.
-fn hand_plates(q: Vec3) -> f32 {
-    let dir = arm_way();
-    let out = (Vec3::Z - dir * dir.z).normalize();
-    let side = dir.cross(out);
-    let outward = if side.x < 0.0 { -side } else { side };
-    let p = q - WRIST;
-    let (along, thumb, up) = (p.dot(dir), p.dot(out), p.dot(outward));
-    let back = ((along - 0.050).abs() - 0.019 + 0.25 * thumb.abs()).max(thumb.abs() - 0.0235);
-    let mut form = back;
-    for i in 0..4 {
-        let t = 0.0240 - i as f32 * 0.0156;
-        form = form.min(((along - 0.092).abs() - 0.0095).max((thumb - t).abs() - 0.0052));
-    }
-    both((hand(q) - 0.0012).abs() - 0.0022, form.max(-up), 0.0012)
+#[derive(Clone, Copy, PartialEq)]
+pub enum Part {
+    Trunk,
+    Sleeve,
+    Leg,
 }
 
-/// The strap that closes the glove at the wrist.
-fn hand_strap(q: Vec3) -> f32 {
-    let along = (q - WRIST).dot(arm_way());
-    both(
-        (hand(q) - 0.0012).abs() - 0.0022,
-        (along - 0.006).abs() - 0.0060,
-        0.0012,
-    )
+/// How much each bone carries of a place on her body or her clothes. It depends only on where the place
+/// is, so skin, suit and jacket bend together and none of them comes through another.
+pub fn carried(p: Vec3, part: Part) -> Vec<(String, f32)> {
+    let side = if p.x < 0.0 { "r" } else { "l" };
+    let q = on_both(p);
+    let name = |n: &str| format!("{n}.{side}");
+    let mut all: Vec<(String, f32)> = Vec::new();
+    if part == Part::Leg || part == Part::Trunk && p.y < 1.02 {
+        // The fold of the hip runs up from the crotch to the outside.
+        let hip = joint(0.905 + 0.35 * (q.x - 0.05) - p.y, 0.075);
+        let knee = joint(KNEE.y + 0.006 - p.y, 0.048);
+        let foot = step(0.150, 0.075, p.y - 0.25 * (p.z - ANKLE.z).max(0.0));
+        // Near the middle both legs share the cloth.
+        let mine = 0.5 + 0.5 * step(0.0, 0.030, q.x);
+        let other = if side == "l" { "r" } else { "l" };
+        for (n, w) in [
+            ("groin", hip[1] * knee[0]),
+            ("thigh", hip[2] * knee[0]),
+            ("knee", knee[1]),
+            ("shin", knee[2] * (1.0 - foot)),
+            ("foot", knee[2] * foot),
+        ] {
+            all.push((name(n), w * mine));
+            all.push((format!("{n}.{other}"), w * (1.0 - mine)));
+        }
+        all.push(("hips".into(), hip[0] * knee[0]));
+        return all.into_iter().filter(|a| a.1 > 0.001).collect();
+    }
+    let t = (q - SHOULDER).dot((ELBOW - SHOULDER).normalize());
+    let arm = if part == Part::Sleeve {
+        step(-0.050, 0.030, t)
+    } else {
+        // The side of the chest follows a lifted arm only near the shoulder, or its hem would tear.
+        0.85 * step(-0.050, 0.040, t) * step(1.285, 1.385, p.y)
+    };
+    let free = step(0.020, 0.095, t);
+    let bend = ((ELBOW - SHOULDER).normalize() + arm_way()).normalize();
+    let elbow = joint((q - ELBOW).dot(bend), 0.045);
+    let along = (q - ELBOW).dot(arm_way());
+    let roll = step(0.070, 0.215, along);
+    let collar = step(0.020, 0.105, q.x) * step(1.27, 1.39, p.y);
+    let trunk = 1.0 - arm;
+    let spine = step(1.020, 1.120, p.y);
+    let chest = step(1.170, 1.290, p.y);
+    let neck = step(1.435, 1.480, p.y) * step(0.075, 0.050, q.x);
+    all.push(("hips".into(), trunk * (1.0 - spine)));
+    all.push(("spine".into(), trunk * (spine - chest).max(0.0)));
+    all.push((
+        "chest".into(),
+        trunk * chest * (1.0 - collar) * (1.0 - neck),
+    ));
+    all.push(("neck".into(), trunk * chest * (1.0 - collar) * neck));
+    all.push((name("shoulder"), trunk * chest * collar));
+    all.push((name("deltoid"), arm * (1.0 - free)));
+    all.push((name("upper_arm"), arm * free * elbow[0]));
+    all.push((name("elbow"), arm * free * elbow[1]));
+    all.push((name("forearm"), arm * free * elbow[2] * (1.0 - roll)));
+    all.push((name("twist"), arm * free * elbow[2] * roll));
+    all.into_iter().filter(|a| a.1 > 0.001).collect()
 }
 
 /// The boot: a shaft that stands a little away from the leg, soft folds at the ankle, and a strong foot.
@@ -533,22 +589,6 @@ fn knee_plate(q: Vec3) -> f32 {
 
 // ---- paint
 
-/// Soft hills that stand for folds. They run around a limb, and fade away from `joint`.
-fn folds(p: Vec3, joint: Vec3, reach: f32) -> f32 {
-    let near = (-(p.distance(joint) / reach).powi(2)).exp();
-    let bend = noise(p * 14.0 + 3.0) * 6.0;
-    ((p.y * 120.0 + p.x * 40.0 * p.x.signum() + bend).sin() * 0.5 + 0.5) * near
-}
-
-/// Folds as a drawer makes them: dark shapes with sharp ends.
-fn fold_ink(p: Vec3, joint: Vec3, reach: f32) -> f32 {
-    if folds(p, joint, reach) > 0.62 {
-        0.24
-    } else {
-        0.5
-    }
-}
-
 fn band(x: f32, at: f32, wide: f32) -> bool {
     (x - at).abs() < wide
 }
@@ -623,7 +663,16 @@ fn painted(
                         }
                         t += d.max(0.0003);
                     }
-                    paint(start - out * t.min(deep))
+                    let p = start - out * t.min(deep);
+                    let (c, bias) = paint(p);
+                    // Hollows are darker and edges lighter, as on real cloth, and no dye is quite even.
+                    let n = slope(shape, p, 0.0015);
+                    let e = 0.0065;
+                    let deep = (1.0 - shape(p + n * e) / e).clamp(0.0, 1.0);
+                    let high = (1.0 + shape(p - n * 0.004) / 0.004).clamp(0.0, 1.0);
+                    let even = 0.95 + 0.10 * noise(p * 55.0);
+                    let c = c * (even * (1.0 - 0.42 * deep) + 0.10 * high);
+                    (c, bias - 0.16 * deep)
                 })
             })
         })
@@ -1019,7 +1068,6 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
     let suit_ink = |p: Vec3| -> Ink {
         let q = on_both(p);
         let mut c = rgb(NAVY);
-        let mut bias = 0.5;
         let front = p.z > -0.01;
         // A lighter part in the middle, which makes her look slim, with a thin bright line around it.
         let waist = mix(0.030, 0.062, step(1.10, 1.30, p.y)) * step(0.885, 1.04, p.y);
@@ -1070,10 +1118,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         if band(p.y, 0.575, 0.0016) || band(p.y, 0.586, 0.0008) {
             c = rgb(SEA);
         }
-        for joint in [HIP + vec3(-0.02, 0.0, 0.07), KNEE + vec3(0.0, 0.0, -0.05)] {
-            bias = fold_ink(q, joint, 0.055).min(bias);
-        }
-        (c, bias)
+        (c, 0.5)
     };
     all.push((
         painted(page, mesh, &cut, 1.2, &suit_ink),
@@ -1281,7 +1326,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         all.push((mesh.mirrored(), right.to_vec()));
     };
     let (low, high) = (vec3(0.05, 0.82, -0.11), vec3(0.50, 1.47, 0.10));
-    let mesh = skin("toon", &sleeve, low, high, 0.0026, &|_, _| Vec3::ONE).lighter(0.00006);
+    let mesh = skin("toon", &sleeve, low, high, 0.0026, &|_, _| Vec3::ONE).lighter(0.00003);
     let sleeve_ink = |p: Vec3| -> Ink {
         let up = (ELBOW - SHOULDER).normalize();
         let (t, s) = ((p - SHOULDER).dot(up), (p - ELBOW).dot(arm_way()));
@@ -1302,8 +1347,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         if s > 0.160 {
             c = rgb(if s < 0.163 { NAVY } else { CREAM });
         }
-        let bias = fold_ink(p, ELBOW, 0.07).min(fold_ink(p, ELBOW + arm_way() * 0.16, 0.04));
-        (c, bias)
+        (c, 0.5)
     };
     pair(
         painted(page, mesh, &sleeve, 1.6, &sleeve_ink),
@@ -1314,37 +1358,6 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         .lighter(0.00008)
         .inked(page.white());
     pair(mesh, &["forearm.l"], &["forearm.r"]);
-    let glove = |p: Vec3, _: Vec3| {
-        let s = (p - WRIST).dot(arm_way());
-        rgb(if s < 0.004 {
-            NAVY
-        } else if s > 0.080 {
-            DEEP
-        } else {
-            0x34446f
-        })
-    };
-    pair(
-        skin("toon", &hand, low, high, 0.0015, &glove)
-            .lighter(0.00005)
-            .inked(page.white()),
-        &["hand.l"],
-        &["hand.r"],
-    );
-
-    for (shape, color) in [
-        (&hand_plates as &Shape, CREAM),
-        (&hand_strap as &Shape, AMBER),
-    ] {
-        pair(
-            skin("toon", shape, low, high, 0.0013, &|_, _| rgb(color))
-                .lighter(0.00005)
-                .inked(page.white()),
-            &["hand.l"],
-            &["hand.r"],
-        );
-    }
-
     let (low, high) = (vec3(0.005, 0.0, -0.13), vec3(0.17, 0.48, 0.18));
     let mesh = skin("toon", &boot, low, high, 0.0024, &|_, _| Vec3::ONE).lighter(0.00006);
     let boot_ink = |p: Vec3| -> Ink {
@@ -1536,7 +1549,7 @@ pub fn closed(p: Vec3) -> f32 {
     let q = on_both(p);
     head_shape(p)
         .min(sleeve(q))
-        .min(hand(q))
+        .min(crate::hand::closed(q))
         .min(suit(p))
         .min(boot(q))
         .min(jacket(p))

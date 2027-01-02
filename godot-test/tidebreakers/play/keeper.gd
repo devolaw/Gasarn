@@ -3,10 +3,14 @@ extends Node3D
 # Maren: aims, shoots, ducks and breathes. Everything follows from where she looks.
 
 const WRIST := Vector3(0.400, 0.970, 0.008)
+const SHOULDER := Vector3(0.122, 1.392, -0.022)
 const ELBOW := Vector3(0.272, 1.170, -0.032)
+const TRIGGER := {"index": [0.55, 0.80, 0.45]} # The first finger only lies on the trigger.
 const ANKLE := Vector3(0.090, 0.092, -0.022)
 
 var rig: Rig
+var face: MeshInstance3D # It has the expressions of FACES in the sculpt program.
+var mood := {"open": 0.0, "smile": 0.0, "strain": 0.0, "lift": 0.0}
 var rifle: Node3D
 var aim := Vector3(0, 1.5, 10) # The place she aims at.
 var ready_to_shoot := 1.0 # 0 = the rifle hangs low, 1 = at the shoulder.
@@ -19,6 +23,8 @@ var flash := OmniLight3D.new()
 var next_blink := 1.1
 var blink := 9.0 # Seconds since the last blink began.
 var was_to := Vector3.INF
+var grips := {} # How the fingers of each hand lie on the rifle.
+var closer: Grip
 var gaze := Vector3.ZERO # Where the head looks now. The eyes are quicker than the head.
 
 
@@ -26,8 +32,10 @@ func _ready() -> void:
 	var model := Looks.model("res://models/keeper.glb")
 	add_child(model)
 	rig = Rig.new(model)
+	face = model.find_child("face", true, false)
 	rifle = Looks.model("res://models/rifle.glb")
 	add_child(rifle)
+	closer = Grip.new(rifle, WRIST - ELBOW)
 	var braid: Array[String] = ["braid_0", "braid_1", "braid_2", "braid_3", "braid_4"]
 	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0, 0.42)
 	for i in 7:
@@ -68,7 +76,7 @@ func _physics_process(delta: float) -> void:
 
 
 # 0.075 s down, 0.10 s shut and 0.18 s up, at uneven times, and always when she looks elsewhere.
-func _blink(delta: float) -> void:
+func _live(delta: float) -> void:
 	next_blink -= delta
 	blink += delta
 	if next_blink < 0.0 or (head_to == Vector3.INF) != (was_to == Vector3.INF):
@@ -76,12 +84,26 @@ func _blink(delta: float) -> void:
 		next_blink = 2.0 + 2.4 * absf(sin(clock * 7.7))
 	was_to = head_to
 	var shut := smoothstep(0.0, 0.075, blink) * (1.0 - smoothstep(0.175, 0.355, blink))
+	# Her feelings follow what she does: she narrows her eyes to aim, clenches at each shot, and smiles
+	# when the work is done.
+	var calm := head_to != Vector3.INF
+	var wish := {
+		"open": clampf(kick * 0.55, 0.0, 0.55) if not calm else 0.0,
+		"smile": 0.75 if calm else 0.0,
+		"strain": 0.0 if calm else 0.45 * ready_to_shoot + 0.55 * kick + 0.5 * duck,
+		"lift": 0.25 if calm else 0.0,
+	}
+	for name: String in mood:
+		mood[name] = lerpf(mood[name], wish[name], 1.0 - exp(-14.0 * delta))
+		if face:
+			face.set("blend_shapes/" + name, mood[name])
+	shut = maxf(shut, 0.10 * minf(mood.strain, 1.0) + 0.10 * mood.smile)
 	Looks.tell("eye", "shut", shut)
 	Looks.tell("lash", "shut", shut)
 
 
 func pose(delta: float) -> void:
-	_blink(delta)
+	_live(delta)
 	var low := duck * duck * (3.0 - 2.0 * duck)
 	var breath := sin(clock * 1.7)
 	var push := kick * kick
@@ -107,6 +129,8 @@ func pose(delta: float) -> void:
 		ankle.y += heel
 		var turned := Basis(Vector3.UP, foot[3])
 		rig.reach("thigh." + name, "shin." + name, Vector3(ANKLE.x * foot[1], ANKLE.y, ANKLE.z), ankle, turned * Vector3(0.12 * foot[1], 0.1, 1.0))
+		rig.ease("groin." + name, "hips", "thigh." + name)
+		rig.ease("knee." + name, "thigh." + name, "shin." + name, Vector3(0, 0, 0.016))
 		rig.place("foot." + name, Transform3D(turned * Basis(Vector3.RIGHT, heel * 4.0), ankle))
 	# The rifle sits in the right shoulder.
 	var shoulder := rig.at("chest") * (rig.rest[rig.ids["chest"]].affine_inverse() * Vector3(-0.118, 1.372, 0.085))
@@ -117,8 +141,8 @@ func pose(delta: float) -> void:
 	hold += Vector3(-0.32, -0.14, -0.01) * (1.0 - ready_to_shoot) + Vector3(0.05, -0.08, 0.02) * low
 	forward = forward * Basis(Vector3.RIGHT, -0.055 * push)
 	rifle.transform = Transform3D(forward, hold - forward * butt)
-	_hold("r", -1.0, rifle.transform * Vector3(0, -0.030, -0.022), forward * Vector3(0, 0.95, 0.30), forward * Vector3(1, 0, 0), Vector3(-0.9, -0.62, -0.25))
-	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.265), forward * Vector3(0.45, 0.25, 1), forward * Vector3(-0.60, 0.80, 0), Vector3(0.55, -0.9, 0.05))
+	_hold("r", -1.0, rifle.transform * Vector3(0, -0.030, -0.022), forward * Vector3(0, 0.95, 0.30), forward * Vector3(1, 0, 0), Vector3(-0.9, -0.62, -0.25), 0.033)
+	_hold("l", 1.0, rifle.transform * Vector3(0, 0.022, 0.265), forward * Vector3(0.30, 0.10, 1), forward * Vector3(-0.28, 0.96, 0), Vector3(0.55, -0.9, 0.05), 0.0365)
 	# She looks along the rifle, or at something else.
 	var look := way.lerp((target - Vector3(0, 1.58 - low * 0.5, 0)).normalized(), 1.0 - ready_to_shoot).normalized()
 	if head_to != Vector3.INF:
@@ -139,8 +163,8 @@ func pose(delta: float) -> void:
 
 
 # Puts a closed hand around something. `along` is the way from the little finger to the thumb, and
-# `palm` is where the palm looks.
-func _hold(side: String, x: float, place: Vector3, along: Vector3, palm: Vector3, elbow: Vector3) -> void:
+# `palm` is where the palm looks. `deep` is how far the middle of the thing is from the middle of the hand.
+func _hold(side: String, x: float, place: Vector3, along: Vector3, palm: Vector3, elbow: Vector3, deep: float) -> void:
 	var on := func(v: Vector3) -> Vector3: return Vector3(v.x * x, v.y, v.z)
 	var dir := (WRIST - ELBOW).normalized()
 	var thumb := (Vector3.BACK - dir * dir.z).normalized()
@@ -152,10 +176,21 @@ func _hold(side: String, x: float, place: Vector3, along: Vector3, palm: Vector3
 	palm = (palm - along * palm.dot(along)).normalized()
 	var fingers := along.cross(palm) * signf(was.determinant())
 	var turned := Basis(fingers, along, palm) * was.inverse()
-	var middle: Vector3 = on.call(dir * 0.083 + inside * 0.028)
+	var middle: Vector3 = on.call(dir * 0.066 + inside * deep)
 	var wrist := place - turned * middle
+	# The collarbone goes a part of the way with the arm.
+	var rest_way := on.call(ELBOW - SHOULDER) as Vector3
+	var wish: Vector3 = rig.at("shoulder." + side).basis.inverse() * (wrist - rig.at("upper_arm." + side).origin)
+	rig.turn("shoulder." + side, Basis(Quaternion(rest_way.normalized(), wish.normalized())).orthonormalized().slerp(Basis(), 0.80))
 	rig.reach("upper_arm." + side, "forearm." + side, on.call(WRIST), wrist, elbow)
+	rig.ease("deltoid." + side, "shoulder." + side, "upper_arm." + side)
+	rig.ease("elbow." + side, "upper_arm." + side, "forearm." + side)
 	rig.place("hand." + side, Transform3D(turned.orthonormalized(), rig.at("hand." + side).origin))
+	rig.roll("twist." + side, "forearm." + side, "hand." + side, on.call(dir))
+	if not grips.has(side):
+		var seen := rifle.transform.affine_inverse() * Transform3D(turned.orthonormalized(), wrist)
+		grips[side] = closer.close(rig, side, x, seen, TRIGGER if side == "r" else {})
+	Grip.pose(rig, side, grips[side])
 
 
 # Keeps the coat and the braid out of her legs and back.
