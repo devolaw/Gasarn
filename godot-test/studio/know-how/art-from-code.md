@@ -70,6 +70,9 @@ More detail on the clothes does not help when the body below is simple. Build in
   Skin at the fingertips with nails and knuckles reads better than a full glove.
 - **Face:** lids with a real edge, a fold above the eye, wings of the nose, two lips and a chin that stands
   forward. The gap between the eyes is about one eye wide, and an eye takes 27 to 30 % of the face.
+- **The head is one hard thing.** Everything above the jaw belongs to the head bone alone, and only the neck
+  below it bends. Example: when the neck carried a part of the chin, her face got long and crooked each time
+  she turned her head, and the teeth slipped out of the lips. Always look at faces in a pose, not at rest.
 - **Mouth:** make the face with the mouth open, then shut it by moving the points, and keep the way back as
   an expression. Example: lips and teeth are there when she shouts, and no hole shows when she is quiet.
 - **Skin and hair are not cloth.** Skin gets a soft, red edge between light and shade. Hair gets a fine, broken
