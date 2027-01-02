@@ -1,21 +1,24 @@
 shader_type spatial;
-#include "light.gdshaderinc"
+render_mode ambient_light_disabled, specular_disabled;
+#include "toon.gdshaderinc"
+// Skin. Its shade is warm and light.
 
-varying float open;
+varying float shadowed;
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	open = mix(0.35, 1.0, COLOR.a);
-	AO = mix(0.35, 1.0, COLOR.a);
-	AO_LIGHT_AFFECT = 0.25;
-	ROUGHNESS = 0.62;
-	SPECULAR = 0.28;
-	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
-	EMISSION = ALBEDO * vec3(1.0, 0.45, 0.32) * edge * 0.10 * COLOR.a;
+	vec4 ink = texture(paint, UV);
+	if (ink.a < 0.12) {
+		discard;
+	}
+	base = ink.rgb;
+	shadowed = COLOR.r;
+	dark = base * vec3(0.80, 0.50, 0.50);
+	ease = (ink.a - 0.502) * 1.6 - (1.0 - COLOR.a) * 0.34;
+	float deep = smoothstep(0.50, 0.46, COLOR.a); // The closed corners get a second, darker step.
+	ALBEDO = vec3(1.0);
+	EMISSION = dark * air * dim * mix(1.0, 0.72, deep);
 }
 
 void light() {
-	vec3 lit = stepped(NORMAL, LIGHT, open, vec3(0.30, 0.07, 0.035), 0.20);
-	DIFFUSE_LIGHT += lit * ATTENUATION * LIGHT_COLOR / PI;
-	SPECULAR_LIGHT += shine(NORMAL, LIGHT, VIEW, 0.58) * 0.08 * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR;
+	DIFFUSE_LIGHT = drawn(NORMAL, LIGHT, mix(1.0, ATTENUATION, shadowed), LIGHT_COLOR, DIFFUSE_LIGHT);
 }

@@ -4,6 +4,33 @@ Use this for any 3D game. All models, colours, movement and effects are made by 
 bought, downloaded or made by another service. The program [sculpt](../../sculpt/src/main.rs) shows every
 step, and [tidebreakers](../../tidebreakers/play/world.gd) shows the result in a game.
 
+## Choose the way first: drawn or real
+
+For people, choose the drawn way of anime games unless the user asks for another. A half real face from code
+looks like a doll, and no polish saves it. Example: our first Maren was half real and was rejected in every
+part. The second one is drawn, and the same scene looks like a game.
+
+## A drawn character
+
+- **Light:** two flat steps with a clean edge. Shade changes the colour too. Example: orange turns red.
+- **Ink lines:** draw the model a second time, a little larger and inside out, in a dark tone of each colour.
+- **Face:** the light sees a simple egg and not the real bumps, so there is no dirty shade beside the nose.
+  Small chin, tiny nose, small mouth. The shadow of the fringe is painted on the face.
+- **Eyes:** large, in a real hole, with the iris deeper than the white. Lashes are a ledge that stands out.
+  The lids cover the top and the bottom of the iris. An iris with white all around it stares.
+- **Hair:** few big locks in two or three layers, each lock against a darker one. No thin spikes.
+- **Body:** about 7 heads tall, slim arms, narrow waist. Clothes make the big shape. Example: a short wide
+  jacket over a slim suit, and long coat tails.
+- **Colour:** three colours and one metal. Example: orange, navy and cream with brass.
+- **Painted pictures:** paint lines, stripes and folds into one big picture, and not into the corners of the
+  triangles. Example: a stripe of 1 mm stays sharp on triangles of 10 mm.
+- **Order:** head and hair first, seen from the front, 35, 55 and 90 degrees and from behind. Then body, then
+  clothes, then small things, then the game scene.
+- **Compare:** put the picture beside the best example you can find, and judge part by part. Judging your own
+  picture alone is too kind.
+
+Learned from [anime-characters](https://github.com/aimrdy/anime-characters) (MIT), which is worth reading.
+
 ## Shape
 
 - Describe each part as a soft shape, and melt the shapes together. Example: a nose melts into the cheeks,

@@ -45,6 +45,7 @@ func _ready() -> void:
 	_make_air()
 	_make_place()
 	add_child(keeper)
+	Looks.set_air(Color(0.60, 0.64, 0.78), 0.72)
 	add_child(crab)
 	crab.position = Vector3(0.9, 0, 11.5)
 	crab.rotation.y = PI
@@ -55,7 +56,7 @@ func _ready() -> void:
 	# A soft light beside the camera, so that her face can be read when she is close.
 	face_light.light_color = Color(0.86, 0.92, 1.0)
 	face_light.omni_range = 4.0
-	face_light.position = Vector3(-0.7, 0.35, 0.2)
+	face_light.position = Vector3(-1.5, 0.55, -0.5)
 	face_light.shadow_enabled = false
 	camera.add_child(face_light)
 	face_light.light_energy = 0.0
@@ -89,8 +90,9 @@ func _make_air() -> void:
 	air.sky.process_mode = Sky.PROCESS_MODE_REALTIME # The clouds move, so the cheap way is a must.
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	air.ambient_light_energy = 1.0
-	air.tonemap_mode = Environment.TONE_MAPPER_AGX
-	air.tonemap_exposure = 1.25
+	air.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	air.tonemap_exposure = 1.35
+	air.tonemap_white = 3.0
 	air.ssao_enabled = true
 	air.ssao_radius = 0.5
 	air.ssr_enabled = true
@@ -328,7 +330,7 @@ func _play_scene(delta: float) -> void:
 			name = scene[1]
 			start = scene[0]
 	var t := clock - start
-	face_light.light_energy = 0.34 if name == "her" else 0.0
+	face_light.light_energy = 1.1 if name == "her" else 0.0
 	match name:
 		"her":
 			keeper.ready_to_shoot = smoothstep(2.1, 2.9, t)

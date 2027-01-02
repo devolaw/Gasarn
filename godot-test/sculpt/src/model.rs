@@ -19,6 +19,8 @@ pub struct Mesh {
     pub joints: Vec<[u16; 4]>,
     pub weights: Vec<[f32; 4]>,
     pub faces: Vec<[u32; 3]>,
+    /// Where ink lines grow to. Light uses `normals`, which may be calmer than the real surface.
+    pub lines: Vec<Vec3>,
 }
 
 #[derive(Clone)]
@@ -246,6 +248,7 @@ impl Mesh {
         self.uvs.extend(other.uvs);
         self.joints.extend(other.joints);
         self.weights.extend(other.weights);
+        self.lines.extend(other.lines);
         self.faces
             .extend(other.faces.iter().map(|f| f.map(|i| i + base)));
     }
@@ -262,7 +265,12 @@ impl Mesh {
 
     /// The same mesh on the other side of the body.
     pub fn mirrored(mut self) -> Mesh {
-        for p in self.points.iter_mut().chain(&mut self.normals) {
+        for p in self
+            .points
+            .iter_mut()
+            .chain(&mut self.normals)
+            .chain(&mut self.lines)
+        {
             p.x = -p.x;
         }
         for f in &mut self.faces {
@@ -323,6 +331,9 @@ impl Mesh {
         self.colors = order.iter().map(|i| self.colors[*i]).collect();
         self.shade = order.iter().map(|i| self.shade[*i]).collect();
         self.uvs = order.iter().map(|i| self.uvs[*i]).collect();
+        if !self.lines.is_empty() {
+            self.lines = order.iter().map(|i| self.lines[*i]).collect();
+        }
         self
     }
 
@@ -347,7 +358,9 @@ impl Mesh {
                     for k in 1..=5 {
                         let far = reach * (k as f32 / 5.0).powf(1.6);
                         let fade = weight / (1.0 + k as f32 * 0.35);
-                        closed += fade * ((far * 0.8 - world(p + dir * far)) / far).clamp(0.0, 1.0);
+                        let free = world(p + dir * far);
+                        let free = if free.is_nan() { far } else { free };
+                        closed += fade * ((far * 0.8 - free) / far).clamp(0.0, 1.0);
                         total += fade;
                     }
                 }
@@ -402,7 +415,12 @@ pub fn blend(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 }
 
 /// Saves the meshes as one .glb file. Meshes with the same material become one surface.
-pub fn save(path: &Path, meshes: Vec<Mesh>, bones: &[Bone]) -> std::io::Result<()> {
+pub fn save(
+    path: &Path,
+    meshes: Vec<Mesh>,
+    bones: &[Bone],
+    picture: Option<&[u8]>,
+) -> std::io::Result<()> {
     let mut groups: BTreeMap<String, Mesh> = BTreeMap::new();
     for mesh in meshes {
         groups.entry(mesh.material.clone()).or_default().join(mesh);
@@ -426,6 +444,14 @@ pub fn save(path: &Path, meshes: Vec<Mesh>, bones: &[Bone]) -> std::io::Result<(
             "COLOR_0": file.floats(
                 mesh.colors.iter().zip(&mesh.shade).flat_map(|(c, s)| [c.x, c.y, c.z, *s]), "VEC4", 4),
         });
+        if !mesh.lines.is_empty() {
+            assert_eq!(mesh.lines.len(), mesh.points.len());
+            attributes["TANGENT"] = json!(file.floats(
+                mesh.lines.iter().flat_map(|l| [l.x, l.y, l.z, 1.0]),
+                "VEC4",
+                4
+            ));
+        }
         if !bones.is_empty() {
             assert_eq!(
                 mesh.joints.len(),
@@ -454,7 +480,14 @@ pub fn save(path: &Path, meshes: Vec<Mesh>, bones: &[Bone]) -> std::io::Result<(
         let indices = file.add(&faces, 5125, "SCALAR", mesh.faces.len() * 3, 34963);
         primitives.push(json!({"attributes": attributes, "indices": indices, "material": i}));
     }
-    let materials: Vec<Value> = groups.keys().map(|name| json!({"name": name})).collect();
+    let mut materials: Vec<Value> = groups.keys().map(|name| json!({"name": name})).collect();
+    if let Some(png) = picture {
+        let view = file.add_raw(png);
+        for m in &mut materials {
+            m["pbrMetallicRoughness"] = json!({"baseColorTexture": {"index": 0}});
+        }
+        file.picture = Some(view);
+    }
     let mut nodes = vec![json!({"name": "model", "mesh": 0})];
     let mut top = vec![json!(0)];
     let mut skins = json!(null);
@@ -491,6 +524,10 @@ pub fn save(path: &Path, meshes: Vec<Mesh>, bones: &[Bone]) -> std::io::Result<(
         "meshes": [{"primitives": primitives}], "materials": materials,
         "accessors": file.accessors, "bufferViews": file.views, "buffers": [{"byteLength": file.bytes.len()}],
     });
+    if let Some(view) = file.picture {
+        document["images"] = json!([{"bufferView": view, "mimeType": "image/png"}]);
+        document["textures"] = json!([{"source": 0}]);
+    }
     if !skins.is_null() {
         document["skins"] = skins;
     }
@@ -515,9 +552,18 @@ struct Buffer {
     bytes: Vec<u8>,
     views: Vec<Value>,
     accessors: Vec<Value>,
+    picture: Option<usize>,
 }
 
 impl Buffer {
+    fn add_raw(&mut self, bytes: &[u8]) -> usize {
+        self.views
+            .push(json!({"buffer": 0, "byteOffset": self.bytes.len(), "byteLength": bytes.len()}));
+        self.bytes.extend(bytes);
+        self.bytes.resize(self.bytes.len().next_multiple_of(4), 0);
+        self.views.len() - 1
+    }
+
     fn add(&mut self, bytes: &[u8], kind: u32, shape: &str, count: usize, target: u32) -> usize {
         self.views.push(json!({"buffer": 0, "byteOffset": self.bytes.len(), "byteLength": bytes.len(), "target": target}));
         self.bytes.extend(bytes);

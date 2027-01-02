@@ -2,9 +2,9 @@ class_name Keeper
 extends Node3D
 # Maren: aims, shoots, ducks and breathes. Everything follows from where she looks.
 
-const WRIST := Vector3(0.460, 0.990, 0.006)
-const ELBOW := Vector3(0.3185, 1.182, -0.034)
-const ANKLE := Vector3(0.102, 0.092, -0.022)
+const WRIST := Vector3(0.400, 0.970, 0.008)
+const ELBOW := Vector3(0.272, 1.170, -0.032)
+const ANKLE := Vector3(0.090, 0.092, -0.022)
 
 var rig: Rig
 var rifle: Node3D
@@ -25,7 +25,7 @@ func _ready() -> void:
 	rifle = Looks.model("res://models/rifle.glb")
 	add_child(rifle)
 	var braid: Array[String] = ["braid_0", "braid_1", "braid_2", "braid_3", "braid_4"]
-	rig.add_chain(braid, Vector3(0.018, 0.95, -0.146), 5.0, 5.0)
+	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0)
 	for i in 7:
 		var low: int = rig.ids["skirt_low_%d" % i]
 		var top: int = rig.ids["skirt_%d" % i]

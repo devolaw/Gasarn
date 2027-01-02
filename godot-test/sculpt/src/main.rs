@@ -1,9 +1,11 @@
 //! Makes the models of the game from code. No model, picture or texture comes from anywhere else.
 //!   sculpt <output folder> [keeper] [rifle] [bellcrab] [pier] [city]
-mod keeper;
+mod draw;
+mod dress;
+mod face;
+mod hair;
 mod machine;
 mod model;
-mod outfit;
 mod pier;
 mod shape;
 
@@ -21,7 +23,7 @@ fn main() -> std::io::Result<()> {
         keeper(&out.join("keeper.glb"))?;
     }
     if wants("rifle") {
-        model::save(&out.join("rifle.glb"), machine::rifle(), &[])?;
+        model::save(&out.join("rifle.glb"), machine::rifle(), &[], None)?;
     }
     if wants("bellcrab") {
         bellcrab(&out.join("bellcrab.glb"))?;
@@ -31,40 +33,40 @@ fn main() -> std::io::Result<()> {
         ("city", pier::city),
     ] {
         if wants(name) {
-            model::save(&out.join(format!("{name}.glb")), make(), &[])?;
+            model::save(&out.join(format!("{name}.glb")), make(), &[], None)?;
         }
     }
     Ok(())
 }
 
 fn keeper(out: &Path) -> std::io::Result<()> {
-    let bones = outfit::bones();
+    let bones = dress::bones();
+    let mut page = draw::Page::new(4096);
     let mut all = Vec::new();
-    for mut mesh in keeper::head() {
-        if mesh.material == "skin" {
-            mesh = mesh.lighter(0.00012);
-        } else if mesh.material == "hair" {
-            mesh = mesh.lighter(0.0003);
-        }
-        mesh.bake(
-            &outfit::closed,
-            if mesh.material == "eye" { 0.012 } else { 0.05 },
-        );
-        mesh.tie(
-            &bones,
-            if mesh.material == "skin" {
-                &["neck", "head"]
-            } else {
-                &["head"]
-            },
-            8.0,
-        );
+    let fringe = hair::fringe(&mut page);
+    for mut mesh in face::head(&mut page, &fringe) {
+        let names: &[&str] = if mesh.material == "skin" {
+            &["neck", "head"]
+        } else {
+            &["head"]
+        };
+        mesh.tie(&bones, names, 8.0);
         all.push(mesh);
     }
-    let chain = outfit::braid_bones();
-    for mesh in keeper::braid() {
-        let mut mesh = mesh.lighter(0.0003);
-        mesh.bake(&outfit::closed, 0.05);
+    for mut mesh in fringe
+        .into_iter()
+        .chain(hair::hair(&mut page))
+        .chain(dress::ears(&page))
+    {
+        if mesh.material == "hair" {
+            mesh = mesh.lighter(0.00005);
+        }
+        mesh.tie(&bones, &["head"], 8.0);
+        all.push(mesh);
+    }
+    let chain = dress::tail_bones();
+    for mesh in hair::tail(&mut page) {
+        let mut mesh = mesh.lighter(0.00005);
         mesh.tie(
             &bones,
             &chain.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -77,17 +79,31 @@ fn keeper(out: &Path) -> std::io::Result<()> {
         .map(|b| b.name.as_str())
         .filter(|n| n.starts_with("skirt") || *n == "hips")
         .collect();
-    for (mesh, names) in outfit::outfit() {
-        let mut mesh = mesh.lighter(0.0004);
-        mesh.bake(&outfit::closed, 0.07);
+    for (mut mesh, names) in dress::dress(&mut page) {
+        mesh.bake(&dress::closed, 0.05);
+        let skirt = names == ["skirt"];
         mesh.tie(
             &bones,
-            if names == ["skirt"] { &skirts } else { &names },
-            if names == ["skirt"] { 3.5 } else { 6.0 },
+            if skirt { &skirts } else { &names },
+            if skirt { 3.5 } else { 6.0 },
         );
+        if names.contains(&"thigh.l") {
+            // Above the waist the suit has to move exactly as the jacket over it.
+            let mut upper = mesh.clone();
+            upper.tie(&bones, dress::TRUNK, 6.0);
+            for i in 0..mesh.points.len() {
+                if mesh.points[i].y > 1.10 {
+                    (mesh.joints[i], mesh.weights[i]) = (upper.joints[i], upper.weights[i]);
+                }
+            }
+        }
         all.push(mesh);
     }
-    model::save(out, all, &bones)
+    let png = page.png();
+    if let Ok(copy) = std::env::var("PAGE") {
+        std::fs::write(copy, &png)?;
+    }
+    model::save(out, all, &bones, Some(&png))
 }
 
 fn bellcrab(out: &Path) -> std::io::Result<()> {
@@ -102,5 +118,5 @@ fn bellcrab(out: &Path) -> std::io::Result<()> {
         );
         all.push(mesh);
     }
-    model::save(out, all, &bones)
+    model::save(out, all, &bones, None)
 }
