@@ -33,7 +33,7 @@ const GIRTH: [[f32; 4]; 5] = [
     [0.0083, 0.0075, 0.0068, 0.0054],
     [0.0080, 0.0071, 0.0065, 0.0052],
     [0.0071, 0.0062, 0.0057, 0.0046],
-    [0.0125, 0.0092, 0.0080, 0.0060],
+    [0.0122, 0.0090, 0.0078, 0.0057],
 ];
 
 /// Three joints and the tip of each finger.
@@ -59,8 +59,8 @@ pub static JOINTS: LazyLock<[[Vec3; 4]; 5]> = LazyLock::new(|| {
     all[4] = [
         vec3(0.0165, -0.0075, 0.0165),
         vec3(0.0475, -0.0165, 0.0365),
-        vec3(0.0735, -0.0225, 0.0490),
-        vec3(0.0955, -0.0270, 0.0560),
+        vec3(0.0762, -0.0232, 0.0505),
+        vec3(0.1020, -0.0285, 0.0585),
     ];
     all
 });
@@ -285,11 +285,13 @@ pub fn flesh(p: Vec3) -> f32 {
 }
 
 /// Where the cloth ends: metres from the second joint. The thumb is covered further.
-const EDGE: [f32; 5] = [-0.0085, -0.0085, -0.0085, -0.0075, 0.0175];
+const EDGE: [f32; 5] = [-0.0085, -0.0085, -0.0085, -0.0075, 0.0140];
 
 fn covered(p: Vec3) -> f32 {
     // Below 0 is under the glove.
     let mut best = (f32::MAX, -1.0);
+    let mut first = f32::MAX; // The same for the cloth of the first finger alone.
+    let mut thumb = false;
     for f in 0..5 {
         for k in 0..3 {
             let (d, s) = bone(f, k, p);
@@ -301,8 +303,16 @@ fn covered(p: Vec3) -> f32 {
                 };
                 let cut = JOINTS[f][0].distance(JOINTS[f][1]) + EDGE[f];
                 best = (d, if k == 2 { 0.03 } else { before + s - cut });
+                thumb = f == 4;
+                if f == 0 && k < 2 {
+                    first = first.min((before + s - cut).max(d - 0.005));
+                }
             }
         }
+    }
+    if thumb {
+        // Between thumb and hand the cloth runs on without a step.
+        return melt(best.1, first, 0.010).min((palm(p) - 0.006).max(-0.02));
     }
     if palm(p) < best.0 - 0.004 {
         -0.02
@@ -469,10 +479,12 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
     glove.lines = glove.normals.clone();
     for i in 0..glove.points.len() {
         let p = glove.points[i];
-        let n = slope(&flesh, p, 0.006); // Calm, so that the line of the seam is calm too.
+        let n = slope(&flesh, p, 0.009); // Calm, so that the line of the seam is calm too.
         glove.uvs[i] = cloth.at(
             ((near_edge(p) + 0.016) / 0.018).clamp(0.0, 1.0),
-            (n.y * 0.5 + 0.5).clamp(0.0, 1.0),
+            // Between thumb and finger it is all cloth.
+            (n.y * 0.5 + 0.5 + 0.8 * bell(p.distance(vec3(0.056, -0.008, 0.026)), 0.016))
+                .clamp(0.0, 1.0),
         );
     }
     parts.push(glove);

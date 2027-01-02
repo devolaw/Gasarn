@@ -452,7 +452,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
                 dark: if top { 0.0 } else { 0.7 },
             };
             let tile = page.tile(260, 960, ink(seed, look));
-            let root = lay(phi, 0.95, lift);
+            let root = lay(phi, 0.72, lift - 0.03);
             let turn = lay(phi, 1.56, lift + 0.03);
             let end = end * long;
             let path = move |v: f32| {
@@ -482,7 +482,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
                     wide,
                     thick: 0.05,
                     bulge: 0.045,
-                    root: 0.9,
+                    root: 0.22,
                     taper: 0.38,
                     tip: 0.05,
                     split: 3,
@@ -593,7 +593,9 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
         let path = move |v: f32| {
             let t = v * long;
             let (_, across, out) = frame(t);
-            let swell = far * step(-0.03, 0.16, v) * mix(1.0, 0.42, step(0.35, 1.0, v)) + 0.05;
+            // Inside the sharp bend behind the knot there is no room yet.
+            let begin = mix(0.16, 0.40, cos.max(0.0));
+            let swell = far * step(-0.03, begin, v) * mix(1.0, 0.42, step(0.35, 1.0, v)) + 0.05;
             let wave =
                 if wide < 0.1 { 0.10 } else { 0.055 } * (v * 7.0 + seed).sin() * step(0.1, 0.5, v);
             tail_line(t) + across * (sin * swell * 1.15 + wave) + out * cos * swell

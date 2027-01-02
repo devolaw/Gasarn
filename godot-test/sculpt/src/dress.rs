@@ -416,7 +416,7 @@ fn cuff(q: Vec3) -> f32 {
     let solid = rod(q, a, b, 0.0345, 0.005);
     carve(
         solid,
-        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0285, 0.003),
+        rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0262, 0.003),
         0.003,
     )
 }
@@ -581,8 +581,8 @@ fn straps(q: Vec3) -> f32 {
     both((boot(q) - 0.0020).abs() - 0.0028, d, 0.0015)
 }
 
-/// Armour that follows the knee: a large plate, and a small one above it.
-fn knee_plate(q: Vec3) -> f32 {
+/// Armour that follows the knee: a large plate, or the small one above it.
+fn knee_plate(q: Vec3, large: bool) -> f32 {
     let c = shank(q.y);
     let x = (q.x - c.x).abs();
     let y = q.y - 0.508;
@@ -593,10 +593,10 @@ fn knee_plate(q: Vec3) -> f32 {
     let small = (x - 0.034)
         .max(x * 0.5 - y * 0.86 - 0.030)
         .max(y.abs() - 0.0165);
-    let form = big.min(small);
+    let form = if large { big } else { small };
     // A ridge in the middle catches the light.
-    let skin = leg_by(q, 0.0) - 0.0120 - 0.0100 * step(0.030, 0.0, x);
-    both(skin.abs() - 0.0035, form.max(-(q.z - c.z)), 0.0025)
+    let skin = leg_by(q, 0.0) - 0.0090 - 0.0080 * step(0.030, 0.0, x);
+    both(skin - 0.0035, form.max(-(q.z - c.z)), 0.0025)
 }
 
 // ---- paint
@@ -1434,26 +1434,35 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         &["foot.l"],
         &["foot.r"],
     );
+    // Each plate is one hard piece, so it belongs to one bone only.
+    let (low, high) = (vec3(0.02, 0.43, -0.03), vec3(0.17, 0.64, 0.17));
+    let plate = |q: Vec3| knee_plate(q, true);
+    let mesh = skin("toon", &plate, low, high, 0.0017, &|_, _| Vec3::ONE).lighter(0.00004);
+    let plate_ink = |p: Vec3| -> Ink {
+        let x = (p.x - shank(p.y).x).abs();
+        let y = p.y - 0.508;
+        let edge = (x - 0.036)
+            .max(x * 0.62 + y.abs() * 0.78 - 0.0500)
+            .max(y - 0.046);
+        let c = if edge > -0.0060 {
+            AMBER
+        } else if edge > -0.0074 {
+            NAVY
+        } else {
+            CREAM
+        };
+        (rgb(c), 0.5)
+    };
+    pair(
+        painted(page, mesh, &plate, 1.6, &plate_ink),
+        &["knee.l"],
+        &["knee.r"],
+    );
+    let plate = |q: Vec3| knee_plate(q, false);
+    let mesh = skin("toon", &plate, low, high, 0.0017, &|_, _| rgb(DEEP)).lighter(0.00004);
+    pair(mesh.inked(page.white()), &["thigh.l"], &["thigh.r"]);
     #[allow(clippy::type_complexity)] // A table, and not a type for other code.
-    let small: [(&Shape, f32, &Paint, &[&'static str], &[&'static str]); 3] = [
-        (
-            &knee_plate,
-            0.0017,
-            &|p, _| {
-                let x = (p.x - shank(p.y).x).abs();
-                let low = (x * 0.62 + (p.y - 0.508).abs() * 0.78 - 0.0500).max(x - 0.036);
-                let edge = p.y < 0.56 && low > -0.0055;
-                rgb(if p.y > 0.56 {
-                    DEEP
-                } else if edge {
-                    AMBER
-                } else {
-                    CREAM
-                })
-            },
-            &["shin.l", "thigh.l"],
-            &["shin.r", "thigh.r"],
-        ),
+    let small: [(&Shape, f32, &Paint, &[&'static str], &[&'static str]); 2] = [
         (
             &straps,
             0.0017,
@@ -1539,11 +1548,7 @@ pub fn ears(page: &Page) -> Vec<Mesh> {
         ),
         (
             thing(page, &light, c, 0.04, 0.0012, &|p, _| {
-                rgb(if (p - c).y > 0.005 {
-                    0xd6ffff
-                } else {
-                    0x5fe3ea
-                })
+                blend(rgb(0x5fe3ea), rgb(0xd6ffff), step(0.000, 0.009, (p - c).y))
             }),
             "plain",
         ),

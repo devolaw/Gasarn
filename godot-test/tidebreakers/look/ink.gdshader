@@ -7,6 +7,7 @@ uniform float bright = 1.0;
 // How far the lines step back. Lines between things that are closer than this vanish, so many locks of
 // hair get one outline together (a trick from the Guilty Gear games by Arc System Works).
 uniform float back = 0.0;
+uniform bool plain = false; // On skin the red of COLOR is not a colour.
 
 void vertex() {
 	float far = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
@@ -20,7 +21,7 @@ void fragment() {
 	if (ink.a < 0.12) {
 		discard;
 	}
-	vec3 c = max(COLOR.rgb, vec3(0.0)) * ink.rgb;
+	vec3 c = plain ? ink.rgb : max(COLOR.rgb, vec3(0.0)) * ink.rgb;
 	float high = max(max(c.r, c.g), max(c.b, 0.001));
 	ALBEDO = (c * pow(c / high, vec3(1.6)) * 0.14 + vec3(0.010, 0.008, 0.016)) * bright;
 }

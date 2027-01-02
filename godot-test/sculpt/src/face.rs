@@ -187,12 +187,12 @@ fn relief(t: &Head, x: f32, y: f32) -> f32 {
     };
     // The wings of the nose, and the small groove above the lip.
     let wings = 0.026 * bell(a, 0.050, 0.026) * bell(y, -0.508, 0.026)
-        - 0.010 * bell(a, 0.0, 0.016) * bell(y, -0.625, 0.040);
+        - 0.006 * bell(a, 0.0, 0.022) * bell(y, -0.625, 0.040);
     // Lips: the upper one is thin with a small bow, the lower one is fuller.
     let on = step(1.05, 0.55, a / LIPS);
     let line = bow(x);
     let lips = on
-        * (0.021 * bell(y, line + 0.024, 0.021) * (1.0 - 0.25 * bell(x, 0.0, 0.014))
+        * (0.021 * bell(y, line + 0.024, 0.021) * (1.0 - 0.14 * bell(x, 0.0, 0.020))
             + 0.030 * bell(y, line - 0.032, 0.025)
             - 0.012 * bell(y, line - 0.078, 0.022))
         - 0.016 * step(1.12, 0.9, a / LIPS) * bell(y, line, 0.0070)
@@ -204,20 +204,19 @@ fn relief(t: &Head, x: f32, y: f32) -> f32 {
         let ends = step(INNER - 0.05, INNER + 0.06, e.x) * step(OUTER + 0.08, OUTER - 0.05, e.x);
         let up = e.y - UPPER.at(k);
         let down = LOWER.at(k) - e.y;
-        ends * (0.016 * bell(up, 0.022, 0.024) - 0.013 * bell(up, 0.056, 0.011)
-            + 0.014 * bell(up, 0.100, 0.035)
-            + 0.011 * bell(down, 0.020, 0.018)
-            - 0.007 * bell(down, 0.060, 0.022))
+        ends * (0.011 * bell(up, 0.018, 0.026) - 0.010 * bell(up, 0.056, 0.012)
+            + 0.005 * bell(up, 0.100, 0.040)
+            + 0.005 * bell(down, 0.014, 0.018))
     } else {
         0.0
     };
     nose + wings + lips + lid
         - 0.042 * bell(a, 0.165, 0.085) * bell(y, -0.285, 0.14)
-        - 0.040 * bell(a, 0.40, 0.20) * bell(y, -0.17, 0.14)
-        - 0.032 * bell(a, 0.50, 0.17) * bell(y, -0.34, 0.13)
-        + 0.052 * bell(a, 0.42, 0.18) * bell(y, -0.475, 0.13)
-        + 0.020 * bell(a, 0.30, 0.20) * bell(y, 0.02, 0.07)
-        - 0.020 * bell(a, 0.27, 0.12) * bell(y, -0.72, 0.13)
+        - 0.028 * bell(a, 0.40, 0.22) * bell(y, -0.17, 0.16)
+        - 0.026 * bell(a, 0.50, 0.18) * bell(y, -0.34, 0.15)
+        + 0.042 * bell(a, 0.43, 0.17) * bell(y, -0.515, 0.13)
+        + 0.010 * bell(a, 0.30, 0.22) * bell(y, 0.02, 0.10)
+        - 0.030 * bell(a, 0.33, 0.13) * bell(y, -0.735, 0.11)
 }
 
 fn slice(t: &Head, p: Vec3) -> f32 {
@@ -285,6 +284,13 @@ pub fn head_shape(p: Vec3) -> f32 {
     bust((p - HEAD) / UNIT) * UNIT
 }
 
+/// How much the neck carries of a place. Everything above the line of the jaw is one hard skull, or the
+/// lips would move and the teeth behind them would not.
+pub fn on_neck(p: Vec3) -> f32 {
+    let q = (p - HEAD) / UNIT;
+    step(0.03, 0.45, HEAD_TABLES.jaw.at(q.z) - q.y)
+}
+
 /// How far to the front the face is, at a place seen from the front.
 fn face_z(x: f32, y: f32) -> f32 {
     let t = &*HEAD_TABLES;
@@ -340,7 +346,7 @@ fn opening(p: Vec2) -> f32 {
 
 /// How far the lower lip goes down when she shouts.
 fn gap(x: f32) -> f32 {
-    0.105 * (1.0 - (x / LIPS).powi(2)).max(0.0).powf(0.85)
+    0.105 * (1.0 - (x / LIPS).powi(2)).max(0.0).powf(0.62)
 }
 
 /// How far a place of the closed face goes down when the mouth opens.
@@ -381,6 +387,40 @@ fn hollow(p: Vec3) -> f32 {
         .max(line - gap(p.x) - p.y)
         .max(p.x.abs() - LIPS);
     d.max(0.40 - p.z)
+}
+
+/// How deep behind the lips the dark of the mouth begins.
+const RIM: f32 = 0.010;
+
+/// Points that are almost at the edge of a lip or a lid go exactly there, which makes the edge clean.
+fn on_edge(mut q: Vec3) -> Vec3 {
+    const NEAR: f32 = 0.0055;
+    if q.z < face_z(q.x, q.y) - 0.03 {
+        return q;
+    }
+    if q.x.abs() < LIPS {
+        let line = bow(q.x);
+        for y in [line, line - gap(q.x)] {
+            if (q.y - y).abs() < NEAR {
+                q.y = y;
+                let rim = face_z(q.x, MOUTH) - RIM;
+                if (q.z - rim).abs() < 0.010 {
+                    q.z = rim;
+                }
+                return q;
+            }
+        }
+    }
+    let e = to_eye(vec2(q.x, q.y));
+    if e.x > INNER && e.x < OUTER {
+        for y in [UPPER.at(e.x), LOWER.at(e.x)] {
+            if (e.y - y).abs() < NEAR {
+                q.y += (y - e.y) * HIGH;
+                return q;
+            }
+        }
+    }
+    q
 }
 
 /// How far a place of the closed face moves in each expression, in head units. The first one is the
@@ -504,12 +544,12 @@ fn lashes() -> Vec<Mesh> {
     // Single lashes sweep out of the line, longer to the outside, and a few fine ones grow below.
     #[allow(clippy::type_complexity)] // A table, and not a type for other code.
     let mut single: Vec<([f32; 2], [f32; 2], [f32; 2], f32)> = Vec::new();
-    for i in 0..7 {
-        let u = i as f32 / 6.0;
-        let at = line(mix(0.38, 0.84, u));
+    for i in 0..5 {
+        let u = i as f32 / 4.0;
+        let at = line(mix(0.40, 0.80, u));
         let long = mix(0.028, 0.048, u) * (0.85 + 0.3 * (i % 2) as f32);
         let way = vec2(mix(0.45, 0.95, u), mix(0.85, 0.42, u)).normalize();
-        let b = at + way * long * 0.55 + Vec2::Y * 0.008 * band.at(mix(0.38, 0.84, u));
+        let b = at + way * long * 0.55 + Vec2::Y * 0.008 * band.at(mix(0.40, 0.80, u));
         let c = at + way * long + Vec2::Y * mix(0.016, 0.014, u);
         single.push((at.into(), b.into(), c.into(), mix(0.0050, 0.0068, u)));
     }
@@ -555,16 +595,24 @@ fn lashes() -> Vec<Mesh> {
 
 /// The hollow white behind the opening. The shader paints the iris on it, and looks for it deeper inside.
 fn eyeball() -> Mesh {
-    let (rows, cols) = (22, 28);
+    let (rows, cols) = (22, 36);
     let (mut points, mut uvs, mut lids) = (Vec::new(), Vec::new(), Vec::new());
     for j in 0..rows {
         for i in 0..cols {
             let u = i as f32 / (cols - 1) as f32;
             let v = j as f32 / (rows - 1) as f32;
-            let x = mix(INNER - 0.03, OUTER + 0.014, u);
-            let y = mix(LOWER.at(x) - 0.03, UPPER.at(x) + 0.05, v);
-            let edge = (u.min(1.0 - u) * 4.0).min(v.min(1.0 - v) * 3.0).min(1.0);
-            points.push(world(spot(x, y, -0.045 - 0.010 * step(0.0, 1.0, edge))));
+            // It goes on behind the lids, so that one never looks past it from the side.
+            let x = mix(INNER - 0.07, OUTER + 0.10, u);
+            let y = mix(LOWER.at(x) - 0.04, UPPER.at(x) + 0.05, v);
+            let p = on_face(x, y);
+            let past = (x - OUTER).max(INNER - x).max(0.0);
+            // At the corners it comes close to the lids, and nothing of their thickness shows.
+            let deep = mix(0.050, 0.024, step(0.04, 0.18, x).max(step(-0.09, -0.18, x)));
+            points.push(world(vec3(
+                p.x,
+                p.y,
+                face_z(p.x, p.y) - deep - 0.35 * past - 1.2 * opening(p).max(0.0),
+            )));
             uvs.push(vec2(x + 0.006, y + 0.004));
             lids.push(vec3(
                 0.5 + 2.0 * (UPPER.at(x) - y),
@@ -778,7 +826,7 @@ fn split_uv(mut mesh: Mesh, inside: &[bool], paint: impl Fn(Vec3) -> Vec2) -> Me
 
 /// Teeth and tongue. They only show when she opens her mouth.
 fn mouth_parts(page: &Page) -> Vec<Mesh> {
-    let arch = |x: f32| 0.752 - 5.0 * x * x;
+    let arch = |x: f32| 0.742 - 7.0 * x * x;
     let row = |low: bool| {
         move |p: Vec3| {
             let q = (p - HEAD) / UNIT;
@@ -789,7 +837,7 @@ fn mouth_parts(page: &Page) -> Vec<Mesh> {
             };
             let tooth = ((q.x / 0.030).fract().abs() - 0.5).abs() * 2.0;
             let d = (q.z - arch(q.x)).abs() - 0.012 + 0.006 * step(0.90, 1.0, tooth);
-            (d.max(q.y - a).max(b - q.y).max(q.x.abs() - 0.088) * UNIT).max(-1.0)
+            (d.max(q.y - a).max(b - q.y).max(q.x.abs() - 0.072) * UNIT).max(-1.0)
         }
     };
     let tongue = |p: Vec3| {
@@ -819,6 +867,25 @@ fn mouth_parts(page: &Page) -> Vec<Mesh> {
         mesh.moves[1..].iter_mut().for_each(|m| m.fill(Vec3::ZERO));
         all.push(mesh);
     }
+    // The dark at the back. The skin itself has no back there, because it is flat while the mouth is shut.
+    let mut dark = Vec::new();
+    for y in [-0.66, -0.95] {
+        for x in [-0.14, 0.14] {
+            dark.push(world(vec3(x, y, 0.46)));
+        }
+    }
+    let mut mesh = grid("toon", (2, 2), false, dark, vec![Vec2::ZERO; 4]).inked(page.white());
+    if (mesh.points[mesh.faces[0][1] as usize] - mesh.points[mesh.faces[0][0] as usize])
+        .cross(mesh.points[mesh.faces[0][2] as usize] - mesh.points[mesh.faces[0][0] as usize])
+        .z
+        < 0.0
+    {
+        mesh.faces.iter_mut().for_each(|f| f.swap(1, 2));
+    }
+    mesh.colors = vec![rgb(0x6a2029); 4];
+    mesh.normals.fill(Vec3::Y);
+    mesh.lines.fill(Vec3::ZERO);
+    all.push(mesh);
     all
 }
 
@@ -853,12 +920,20 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
     // Shut the mouth, and remember the way back.
     let mut back_open = Vec::with_capacity(skin.points.len());
     let mut inside = Vec::with_capacity(skin.points.len());
-    for p in &mut skin.points {
-        let q = (*p - HEAD) / UNIT;
+    for (p, n) in skin.points.iter_mut().zip(&mut skin.normals) {
+        let q = on_edge((*p - HEAD) / UNIT);
         let closed = shut(q);
         let in_mouth =
-            q.x.abs() < LIPS + 0.01 && hollow(q) < 0.018 && q.z < face_z(q.x, MOUTH) - 0.022;
+            q.x.abs() < LIPS + 0.01 && hollow(q) < 0.012 && q.z < face_z(q.x, MOUTH) - RIM - 0.0005;
         inside.push(in_mouth);
+        // The way a place looks was measured with the mouth open. The closed face is the one people see.
+        if !in_mouth
+            && q.z > 0.3
+            && (-1.0..-0.58).contains(&closed.y)
+            && opening(vec2(closed.x, closed.y)) > 0.02
+        {
+            *n = slope(&bust, closed, 0.006);
+        }
         back_open.push((q - closed) * UNIT);
         *p = world(closed);
     }

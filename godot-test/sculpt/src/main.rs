@@ -10,6 +10,7 @@ mod model;
 mod pier;
 mod shape;
 
+use crate::model::find;
 use std::path::Path;
 
 fn main() -> std::io::Result<()> {
@@ -58,12 +59,11 @@ fn keeper(out: &Path) -> std::io::Result<()> {
     let fringe = hair::fringe(&mut locks);
     // Only the big locks throw a shadow that one can read.
     for mut mesh in face::head(&mut page, &fringe[..12]) {
-        let names: &[&str] = if mesh.material == "skin" {
-            &["neck", "head"]
-        } else {
-            &["head"]
-        };
-        mesh.tie(&bones, names, 8.0);
+        let (neck, head) = (find(&bones, "neck"), find(&bones, "head"));
+        mesh.tie_by(|p| {
+            let low = face::on_neck(p);
+            vec![(head, 1.0 - low), (neck, low)]
+        });
         all.push(mesh);
     }
     for mut mesh in fringe

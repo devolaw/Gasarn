@@ -63,6 +63,7 @@ static func drawn(name: String, picture: Texture2D) -> ShaderMaterial:
 			var ink := ShaderMaterial.new()
 			ink.shader = load("res://look/ink.gdshader")
 			ink.set_shader_parameter("paint", picture)
+			ink.set_shader_parameter("plain", name == "skin")
 			ink.set_shader_parameter("back", 0.022 if name == "hair" else 0.003)
 			new.next_pass = ink
 		made[key] = new
