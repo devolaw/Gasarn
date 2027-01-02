@@ -39,12 +39,10 @@ func _ready() -> void:
 	var braid: Array[String] = ["braid_0", "braid_1", "braid_2", "braid_3", "braid_4"]
 	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0, 0.42)
 	for i in 7:
-		var low: int = rig.ids["skirt_low_%d" % i]
-		var top: int = rig.ids["skirt_%d" % i]
-		var bones: Array[String] = ["skirt_%d" % i, "skirt_low_%d" % i]
-		var a: Vector3 = rig.rest[top].origin
-		var b: Vector3 = rig.rest[low].origin
-		rig.add_chain(bones, b + (b - a) * 1.0, 13.0, 4.0)
+		var bones: Array[String] = ["skirt_%d" % i, "skirt_mid_%d" % i, "skirt_low_%d" % i]
+		var a: Vector3 = rig.rest[rig.ids[bones[1]]].origin
+		var b: Vector3 = rig.rest[rig.ids[bones[2]]].origin
+		rig.add_chain(bones, b + (b - a), 7.5, 9.0, 0.75)
 	flash.light_color = Color(1.0, 0.72, 0.35)
 	flash.omni_range = 7.0
 	flash.light_energy = 0.0

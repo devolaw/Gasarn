@@ -104,13 +104,20 @@ pub fn bones() -> Vec<Bone> {
     }
     for i in 0..TAILS {
         let u = i as f32 / (TAILS - 1) as f32 * 2.0 - 1.0;
-        add(&format!("skirt_{i}"), "hips", flap(u, 0.02), flap(u, 0.48));
-        add(
-            &format!("skirt_low_{i}"),
-            &format!("skirt_{i}"),
-            flap(u, 0.5),
-            flap(u, 1.0),
-        );
+        for (k, part) in ["skirt", "skirt_mid", "skirt_low"].iter().enumerate() {
+            let parent = [
+                "hips".to_string(),
+                format!("skirt_{i}"),
+                format!("skirt_mid_{i}"),
+            ];
+            let v = |k: usize| mix(0.02, 1.0, k as f32 / 3.0);
+            add(
+                &format!("{part}_{i}"),
+                &parent[k],
+                flap(u, v(k)),
+                flap(u, v(k + 1)),
+            );
+        }
     }
     let braid = tail_path();
     for i in 0..5 {
@@ -316,8 +323,8 @@ fn jacket_solid(p: Vec3) -> f32 {
     // Folds run from the armpit to the middle, and the cloth gathers over the hem.
     let wild = noise(p * 22.0 + 9.0) - 0.5;
     let from = q - vec3(0.118, 1.345, 0.0);
-    let fan = crest(from.y.atan2(-from.x) * 1.9 + wild * 0.5 + if p.z > 0.0 { 0.1 } else { 0.5 })
-        * step(0.040, 0.085, from.length())
+    let fan = crest(from.y.atan2(-from.x) * 1.25 + wild * 0.5 + if p.z > 0.0 { 0.1 } else { 0.5 })
+        * step(0.060, 0.105, from.length())
         * step(0.150, 0.080, from.length())
         * step(0.030, -0.010, from.y);
     let a = p.z.atan2(p.x);
@@ -463,9 +470,14 @@ pub fn carried(p: Vec3, part: Part) -> Vec<(String, f32)> {
         step(-0.050, 0.030, t)
     } else {
         // The side of the chest follows a lifted arm only near the shoulder, or its hem would tear.
-        0.85 * step(-0.050, 0.040, t) * step(1.285, 1.385, p.y)
+        0.80 * step(-0.060, 0.050, t) * step(1.260, 1.390, p.y)
     };
-    let free = step(0.020, 0.095, t);
+    // There it takes only half of the turn, which is what keeps the cloth under the arm smooth.
+    let free = if part == Part::Sleeve {
+        step(0.020, 0.095, t)
+    } else {
+        0.0
+    };
     let bend = ((ELBOW - SHOULDER).normalize() + arm_way()).normalize();
     let elbow = joint((q - ELBOW).dot(bend), 0.045);
     let along = (q - ELBOW).dot(arm_way());
