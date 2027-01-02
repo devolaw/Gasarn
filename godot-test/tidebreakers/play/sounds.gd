@@ -24,7 +24,7 @@ var dip := 0.0 # Large blasts press the music down for a moment.
 func _ready() -> void:
 	# Many sounds at once must never crackle.
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
-	AudioServer.get_bus_effect(0, 0).ceiling_db = -1.0
+	AudioServer.get_bus_effect(0, 0).ceiling_db = -2.0 # Packing the clip adds up to 1 dB.
 	for name: String in LOUD:
 		waves[name] = []
 		for file in [name, name + "0", name + "1", name + "2"]:

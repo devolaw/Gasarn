@@ -594,12 +594,12 @@ func _play_scene(delta: float) -> void:
 					foe.take(999.0, "body", foe.middle())
 		"last":
 			# They turn their backs on the burning street and come together for the last picture.
-			var eye := Vector3(0.25 - t * 0.10, 1.38, -4.15 + t * 0.10)
+			var eye := Vector3(0.10 - t * 0.10, 1.38, -4.75 + t * 0.10)
 			if _once("turn", start):
 				for i in 3:
 					var one := squad.people[i]
 					squad.life[i] = 0.0 # Nobody thinks about shooting any more.
-					one.position = [Vector3(1.0, 0, -0.45), Vector3(0, 0, -0.75), Vector3(-1.0, 0, -0.45)][i]
+					one.position = [Vector3(1.0, 0, -0.45), Vector3(0, 0, -0.75), Vector3(-1.2, 0, -0.45)][i]
 					one.rotation.y = PI + [0.22, 0.0, -0.22][i]
 					# Each stands in her own way: Berit with the mortar up, Maren calm, Ione with the lance to her side.
 					one.ready_to_shoot = [0.30, 0.0, 0.30][i]
@@ -616,7 +616,7 @@ func _play_scene(delta: float) -> void:
 				hud.say("TIDEBREAKERS", "Three keepers. One wall.")
 			if t > 1.2:
 				hud.title_age = minf(hud.title_age, 1.5) # It stays.
-			_camera(eye, Vector3(0, 1.16, 0.0), 38.0)
+			_camera(eye, Vector3(-0.15, 1.16, 0.0), 38.0)
 
 
 func _camera(at: Vector3, to: Vector3, lens: float) -> void:

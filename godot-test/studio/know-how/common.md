@@ -47,5 +47,5 @@ The program [tune](../../tune/src/main.rs) makes all sounds and the music from n
   the machines come, and the tune when the boss is there.
 - **Loops:** make two rounds and keep the second one. Then the echo of the end is already in the beginning.
 - **Cut below 50 Hz and open the top.** Example: our first mix was mostly rumble that a laptop can't play.
-- **Put a limiter at the end** (top at -1 dB) and aim for about -14 LUFS in a clip, as video sites do.
+- **Put a limiter at the end** (top at -2 dB) and aim for about -14 LUFS in a clip, as video sites do.
 - Claude can't hear. Measure loudness and tone, and let a person listen before you call it done.
