@@ -20,11 +20,11 @@
 
 # High quality 3D characters
 
-- Use real models, not shapes built in code. Keep the source and licence of each one in
-  `design/licences.md`.
+- All models are made by code. Follow [art-from-code.md](art-from-code.md), and above all its part "Check a
+  person like a strict stranger".
 - Design from a written character sheet first: outline, 3 main colours, one thing people remember.
 - Check each model in the real game camera and light, moving: hands, face, hair, shoulders, knees, and
   where clothes meet the body. A still picture from the best side hides the problems.
 - Light does half of the work: a key light, a bright rim from behind, soft shadow, and a calm background.
-- Use one shader style for everybody, so that models from different sources look like one game.
+- Use one drawn style for people, machines and the place, so that all look like one game.
 - Stop and fix one character completely before making the next one.

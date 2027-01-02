@@ -1,16 +1,19 @@
 //! Makes the models of the game from code. No model, picture or texture comes from anywhere else.
-//!   sculpt <output folder> [keeper] [rifle] [bellcrab] [pier] [city]
+//!   sculpt <output folder> [keeper] [berit] [ione] [rifle] [mortar] [lance] [bellcrab] [gull] [shellback] [pier] [city]
 mod draw;
 mod dress;
 mod face;
+mod fleet;
 mod hair;
 mod hand;
 mod machine;
 mod model;
 mod pier;
 mod shape;
+mod who;
 
 use crate::model::find;
+use crate::who::{Hair, who};
 use std::path::Path;
 
 fn main() -> std::io::Result<()> {
@@ -21,14 +24,58 @@ fn main() -> std::io::Result<()> {
     let out = Path::new(&out);
     let wanted: Vec<String> = args.collect();
     let wants = |name: &str| wanted.is_empty() || wanted.iter().any(|w| w == name);
-    if wants("keeper") {
-        keeper(&out.join("keeper.glb"))?;
+    let people: Vec<&str> = who::PEOPLE
+        .iter()
+        .map(|p| p.name)
+        .filter(|n| wants(n))
+        .collect();
+    if let ([one], 1) = (&people[..], wanted.len()) {
+        who::choose(one);
+        keeper(&out.join(format!("{one}.glb")))?;
+    } else {
+        // Each person is made by a run of its own.
+        for one in people {
+            let done = std::process::Command::new(std::env::current_exe()?)
+                .arg(out)
+                .arg(one)
+                .status()?;
+            assert!(done.success(), "could not make {one}");
+        }
     }
     if wants("rifle") {
         model::save(&out.join("rifle.glb"), lined(machine::rifle()), &[], &[])?;
     }
+    for (name, make) in [
+        ("mortar", fleet::mortar as fn() -> Vec<model::Mesh>),
+        ("lance", fleet::lance),
+    ] {
+        if wants(name) {
+            model::save(&out.join(format!("{name}.glb")), lined(make()), &[], &[])?;
+        }
+    }
     if wants("bellcrab") {
-        bellcrab(&out.join("bellcrab.glb"))?;
+        enemy(
+            &out.join("bellcrab.glb"),
+            machine::crab_bones(),
+            machine::crab(),
+            0.0016,
+        )?;
+    }
+    if wants("gull") {
+        enemy(
+            &out.join("gull.glb"),
+            fleet::gull_bones(),
+            fleet::gull(),
+            0.0006,
+        )?;
+    }
+    if wants("shellback") {
+        enemy(
+            &out.join("shellback.glb"),
+            fleet::shellback_bones(),
+            fleet::shellback(),
+            0.0010,
+        )?;
     }
     for (name, make) in [
         ("pier", pier::pier as fn() -> Vec<model::Mesh>),
@@ -66,19 +113,38 @@ fn keeper(out: &Path) -> std::io::Result<()> {
         });
         all.push(mesh);
     }
-    for mut mesh in fringe
-        .into_iter()
-        .chain(hair::hair(&mut locks))
-        .chain(dress::ears(&page))
+    for mut mesh in
+        fringe
+            .into_iter()
+            .chain(hair::hair(&mut locks))
+            .chain(if who().hair == Hair::Tail {
+                dress::ears(&page)
+            } else {
+                hair::worn(&page)
+            })
     {
         if mesh.material == "hair" {
             mesh = mesh.lighter(0.00009);
         }
-        mesh.tie(&bones, &["head"], 8.0);
+        if who().hair == Hair::Long {
+            mesh.tie_by(|p| {
+                hair::hang(p)
+                    .into_iter()
+                    .map(|(name, w)| (find(&bones, &name), w))
+                    .collect()
+            });
+        } else {
+            mesh.tie(&bones, &["head"], 8.0);
+        }
         all.push(mesh);
     }
     let chain = dress::tail_bones();
-    for mesh in hair::tail(&mut locks) {
+    let tail = if who().hair == Hair::Tail {
+        hair::tail(&mut locks)
+    } else {
+        Vec::new()
+    };
+    for mesh in tail {
         let mut mesh = mesh.lighter(0.00009);
         mesh.tie(
             &bones,
@@ -106,8 +172,16 @@ fn keeper(out: &Path) -> std::io::Result<()> {
             mesh.shade.iter_mut().for_each(|s| *s = 0.65 + 0.35 * *s); // It flies away from her legs.
         }
         let has = |part: &str| names.iter().any(|n| n.starts_with(part));
+        // Plates are hard, so one bone carries all of a plate.
+        let hard = |n: &str| {
+            ["knee.", "deltoid.", "thigh."]
+                .iter()
+                .any(|h| n.starts_with(h))
+        };
         if names == ["skirt"] {
             mesh.tie(&bones, &skirts, 3.5);
+        } else if names.len() == 1 && hard(names[0]) {
+            mesh.tie(&bones, &names, 1.0);
         } else {
             let part = if has("upper_arm") && !has("chest")
                 || names == ["forearm.l"]
@@ -141,11 +215,15 @@ fn keeper(out: &Path) -> std::io::Result<()> {
     model::save(out, all, &bones, &[png, second])
 }
 
-fn bellcrab(out: &Path) -> std::io::Result<()> {
-    let bones = machine::crab_bones();
+fn enemy(
+    out: &Path,
+    bones: Vec<model::Bone>,
+    parts: Vec<(model::Mesh, Vec<String>)>,
+    error: f32,
+) -> std::io::Result<()> {
     let mut all = Vec::new();
-    for (mesh, names) in machine::crab() {
-        let mut mesh = mesh.lighter(0.0016);
+    for (mesh, names) in parts {
+        let mut mesh = mesh.lighter(error);
         mesh.tie(
             &bones,
             &names.iter().map(String::as_str).collect::<Vec<_>>(),

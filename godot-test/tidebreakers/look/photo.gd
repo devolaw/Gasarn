@@ -12,6 +12,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if OS.has_environment("POSE"):
 		var keeper := Keeper.new()
+		if OS.has_environment("WHO"): # keeper, berit or ione
+			keeper.who = OS.get_environment("WHO")
 		add_child(keeper)
 		keeper.ducking = OS.get_environment("POSE") == "2"
 		for i in 60:

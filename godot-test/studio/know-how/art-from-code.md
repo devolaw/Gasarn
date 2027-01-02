@@ -84,6 +84,52 @@ More detail on the clothes does not help when the body below is simple. Build in
 - **Too much light kills form.** Example: one strong lamp beside the camera turned a folded sleeve into flat
   orange.
 
+## Check a person like a strict stranger
+
+The maker is always too kind. This way of looking took Maren from "terrible in every part" to "much better".
+
+1. Start from nothing: build all models again, and check that all files are there. Example: an old file on
+   your disk can hide that the program no longer makes it.
+2. Take the pictures with [close_look.sh](../kit/close_look.sh). It uses the same 15 cameras each time, in
+   plain grey and painted, while she aims and while she ducks. Put the new sheet beside the old one.
+3. Judge poses, never the rest pose. Example: her arm looked fine hanging down, and the cloth at the elbow
+   folded into a point when she aimed.
+4. Write down all faults, the worst first. Mend the first three, take the same pictures again, and repeat.
+5. At last film the real fight. The first seconds are judged most strictly, because people stop there.
+
+**It is good enough when all of this is true:**
+
+- **Eyes** fill their opening from the front and from the side. No gap, no straight cut, no clumped lashes.
+- **Mouth** open or shut: nothing comes through the cheek, and the edge of the lips is smooth.
+- **Face** keeps its shape when she turns her head.
+- **Hands:** each finger touches what it holds, and the thumb reads as a thumb from the side.
+- **Joints:** a bent elbow or knee has a corner. It does not swell, get thin or pull the cloth into a point.
+- **Hair:** no lock starts in the open with a cut end, and no skin shows between the locks.
+- **Plates and straps** sit on the body and do not fold when she ducks. Tie a hard thing to one bone only.
+- **Coat** bends over the hip in folds.
+- **Feelings:** two of them can be told apart in a small picture.
+
+**Measure speed fairly.** Write down if the computer is on its charger, and run the old and the new version
+in turns. Example: the same game gave 98 pictures per second with the charger and 67 without it.
+
+## Add a new person
+
+[who.rs](../../sculpt/src/who.rs) has one entry for each person: colours, hair, face, outline of the body,
+sleeves, collar and coat. All people share the bones, the grip and the rules for cloth, so a new one moves
+and holds her weapon at once.
+
+1. Give her a name, a job, a story and one sign that people remember. Example: Berit, harpoon gunner, work
+   goggles on her head.
+2. Copy an entry in `who.rs` and change it. Then run `cargo run --release -- models <name>` in `sculpt`.
+3. Change the outline and not only the colours: height, build, hair, clothes, weapon. Fill her in black
+   beside the others. You must still know who is who. Example: Maren has a tail of hair and a long coat,
+   Berit is broad with short hair and bare arms, and Ione is slim with long hair and a wide collar.
+4. Make her weapon with the grip and the fore end in the same places as the others. Then the same hands fit.
+5. Add her to `PEOPLE` in `play/keeper.gd`: weapon, eye colours, size, speed and power of her shots.
+6. Do the whole check above for her too.
+
+Never copy a known character. Style her to be striking by outline, face, colour, pose and movement.
+
 ## Shape
 
 - Describe each part as a soft shape, and melt the shapes together. Example: a nose melts into the cheeks,

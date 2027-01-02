@@ -6,6 +6,12 @@ render_mode unshaded;
 // https://github.com/andrewtdiz/anime-pilot: white, flat bands, shade of the lid, lights.
 uniform vec2 ahead = vec2(0.0); // Where the eyes look before the head has turned there: to her left, and up.
 uniform float bright = 1.0;
+// The iris: above, below, its light threads, the ring around the pupil, and the rim. Maren's is amber.
+uniform vec3 iris_up = vec3(0.30, 0.045, 0.012);
+uniform vec3 iris_low = vec3(0.98, 0.42, 0.03);
+uniform vec3 iris_light = vec3(1.0, 0.66, 0.16);
+uniform vec3 iris_ring = vec3(0.62, 0.13, 0.03);
+uniform vec3 iris_rim = vec3(0.13, 0.018, 0.025);
 uniform float shut = 0.0;
 uniform vec3 skin : source_color = vec3(1.0, 0.87, 0.80);
 const vec2 SIZE = vec2(0.120, 0.127);
@@ -51,15 +57,15 @@ void fragment() {
 	float angle = atan(p.y, p.x) + PI;
 	// Amber, like the lamp of her lighthouse: dark above, and full of light below.
 	float fall = smoothstep(0.75, -0.75, p.y);
-	vec3 iris = mix(vec3(0.30, 0.045, 0.012), vec3(0.98, 0.42, 0.03), fall);
-	iris = mix(iris, vec3(1.0, 0.66, 0.16), threads(angle, r, 34.0) * mix(0.15, 0.75, fall));
+	vec3 iris = mix(iris_up, iris_low, fall);
+	iris = mix(iris, iris_light, threads(angle, r, 34.0) * mix(0.15, 0.75, fall));
 	iris = mix(iris, iris * vec3(0.55, 0.38, 0.32), threads(angle + 0.7, r, 23.0) * 0.55);
 	// Light that came through the iris gathers opposite to the lamp, as in a glass ball.
 	float pool = smoothstep(0.95, 0.35, length((p - vec2(-0.06 * side, -0.52)) / vec2(0.72, 0.46)));
-	iris = mix(iris, vec3(1.0, 0.80, 0.34), pool * 0.80);
+	iris = mix(iris, mix(iris_light, vec3(1.0), 0.25), pool * 0.80);
 	// A ring of another colour close around the pupil, and a dark rim with a soft inner side.
-	iris = mix(iris, vec3(0.62, 0.13, 0.03), smoothstep(0.56, 0.40, length(q)) * 0.75);
-	iris = mix(iris, vec3(0.13, 0.018, 0.025), smoothstep(0.74, 0.97, r));
+	iris = mix(iris, iris_ring, smoothstep(0.56, 0.40, length(q)) * 0.75);
+	iris = mix(iris, iris_rim, smoothstep(0.74, 0.97, r));
 	iris = mix(iris, vec3(0.045, 0.008, 0.018), cut(oval(q, vec2(0.0, 0.02), vec2(0.33, 0.37))));
 	float soft = max(fwidth(r), 0.02);
 	float on = smoothstep(1.0 + soft, 1.0 - soft, r);

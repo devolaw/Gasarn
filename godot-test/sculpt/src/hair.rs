@@ -3,14 +3,9 @@ use crate::draw::*;
 use crate::face::*;
 use crate::model::*;
 use crate::shape::*;
+use crate::who::{Hair, who};
 use glam::{Vec3, vec3};
 use std::f32::consts::PI;
-
-const LIGHT: u32 = 0xcdd9f0;
-const MIDDLE: u32 = 0xaebfe2;
-const ROOT: u32 = 0x8b9dca;
-const TIP: u32 = 0x45c3cf;
-const UNDER: u32 = 0x8492c0;
 
 /// The big round shape that the locks lie on, in head units. `phi` is 0 in front and 90 on her left.
 /// `s` is the way down from the crown.
@@ -70,7 +65,7 @@ fn ink(seed: f32, look: Look) -> impl Fn(f32, f32) -> Ink + Sync {
                 c = if k(5.0) > 0.45 {
                     blend(c, c * vec3(0.66, 0.73, 0.86), line)
                 } else {
-                    blend(c, rgb(0xeef4ff), line * (1.0 - look.dark))
+                    blend(c, rgb(who().shine), line * (1.0 - look.dark))
                 };
             }
         }
@@ -86,12 +81,16 @@ fn ink(seed: f32, look: Look) -> impl Fn(f32, f32) -> Ink + Sync {
             let long = (1.0 - x * x).max(0.0).sqrt();
             let high = 0.012 + 0.075 * tooth * long;
             let d = (v - look.shine - 0.030 * (t(7.0) - 0.5) + 0.018 * x * x).abs();
-            c = blend(c, rgb(0xf3f8ff), 0.72 * step(high, high * 0.45, d) * long);
+            c = blend(
+                c,
+                rgb(who().shine),
+                0.72 * step(high, high * 0.45, d) * long,
+            );
             // A weak second light below it.
             let d = (v - look.shine - 0.17).abs();
             c = blend(
                 c,
-                rgb(0xe3ecfc),
+                rgb(who().shine),
                 0.34 * step(0.030, 0.0, d - 0.03 * tooth) * long,
             );
         }
@@ -111,8 +110,12 @@ fn thin_tiles(page: &mut Page, end: u32, fade: f32, seed: f32) -> Vec<Tile> {
     (0..4)
         .map(|i| {
             let look = Look {
-                top: MIDDLE,
-                low: if i % 2 == 0 { LIGHT } else { MIDDLE },
+                top: who().middle,
+                low: if i % 2 == 0 {
+                    who().light
+                } else {
+                    who().middle
+                },
                 end,
                 fade,
                 shine: -1.0,
@@ -142,6 +145,20 @@ const KNOT: Vec3 = vec3(0.0, 0.66, -0.93);
 
 /// The middle line of the ponytail, in head units.
 fn tail_line(t: f32) -> Vec3 {
+    if who().hair == Hair::Long {
+        return curve(
+            &[
+                vec3(0.0, 0.10, -1.00),
+                vec3(0.0, -0.60, -1.16),
+                vec3(0.0, -1.50, -1.28),
+                vec3(0.0, -2.40, -1.32),
+                vec3(0.0, -3.30, -1.34),
+                vec3(0.0, -4.20, -1.36),
+                vec3(0.0, -5.10, -1.38),
+            ],
+            t,
+        );
+    }
     curve(
         &[
             KNOT,
@@ -159,24 +176,49 @@ fn tail_line(t: f32) -> Vec3 {
 
 /// The same line in metres, at the joints of its bones.
 pub fn tail_path() -> Vec<Vec3> {
-    [0.0, 0.14, 0.32, 0.50, 0.68, 0.84, 1.0]
-        .iter()
-        .map(|t| world(tail_line(*t)))
-        .collect()
+    let at = if who().hair == Hair::Long {
+        std::array::from_fn(|i| i as f32 / 6.0)
+    } else {
+        [0.0, 0.14, 0.32, 0.50, 0.68, 0.84, 1.0]
+    };
+    at.iter().map(|t| world(tail_line(*t))).collect()
 }
 
 /// The locks over the forehead. Their shadow is painted on the face.
 pub fn fringe(page: &mut Page) -> Vec<Mesh> {
     let mut all = Vec::new();
-    #[allow(clippy::type_complexity)] // A table, and not a type for other code.
     // Where, half width in degrees, lowest place, bend in degrees, height above, tip, pieces, upper layer?
-    let locks: [(f32, f32, f32, f32, f32, f32, usize, bool); 12] = [
-        (40.0, 11.5, -0.420, 17.0, 0.060, 0.10, 3, true),
-        (23.0, 9.5, -0.200, 13.0, 0.030, 0.12, 2, true),
-        (7.0, 10.5, -0.285, -9.0, 0.072, 0.08, 3, true),
-        (-7.0, 9.0, -0.170, -12.0, 0.034, 0.12, 2, true),
-        (-20.0, 11.5, -0.300, -15.0, 0.070, 0.10, 3, true),
-        (-37.0, 11.5, -0.440, -17.0, 0.040, 0.10, 3, true),
+    type Row = (f32, f32, f32, f32, f32, f32, usize, bool);
+    let tops: [Row; 6] = match who().hair {
+        Hair::Tail => [
+            (40.0, 11.5, -0.420, 17.0, 0.060, 0.10, 3, true),
+            (23.0, 9.5, -0.200, 13.0, 0.030, 0.12, 2, true),
+            (7.0, 10.5, -0.285, -9.0, 0.072, 0.08, 3, true),
+            (-7.0, 9.0, -0.170, -12.0, 0.034, 0.12, 2, true),
+            (-20.0, 11.5, -0.300, -15.0, 0.070, 0.10, 3, true),
+            (-37.0, 11.5, -0.440, -17.0, 0.040, 0.10, 3, true),
+        ],
+        // All of it is thrown to her right side.
+        Hair::Bob => [
+            (46.0, 11.5, -0.480, 4.0, 0.060, 0.10, 3, true),
+            (31.0, 11.5, -0.190, -10.0, 0.045, 0.10, 3, true),
+            (15.0, 11.5, -0.130, -20.0, 0.080, 0.10, 3, true),
+            (-2.0, 11.5, -0.150, -24.0, 0.050, 0.12, 2, true),
+            (-19.0, 11.5, -0.270, -20.0, 0.078, 0.10, 3, true),
+            (-37.0, 11.5, -0.500, -10.0, 0.045, 0.10, 3, true),
+        ],
+        // Cut straight over the brows.
+        Hair::Long => [
+            (41.0, 11.0, -0.250, 5.0, 0.060, 0.55, 2, true),
+            (25.0, 10.5, -0.150, 2.0, 0.040, 0.60, 2, true),
+            (8.0, 10.5, -0.115, 0.0, 0.066, 0.60, 2, true),
+            (-9.0, 10.5, -0.130, 0.0, 0.044, 0.60, 2, true),
+            (-26.0, 10.5, -0.160, -2.0, 0.066, 0.60, 2, true),
+            (-42.0, 11.0, -0.270, -5.0, 0.044, 0.55, 2, true),
+        ],
+    };
+    let blunt = who().hair == Hair::Long;
+    let unders: [Row; 6] = [
         (47.0, 9.0, -0.360, 15.0, 0.020, 0.10, 1, false),
         (32.0, 9.0, -0.130, 12.0, 0.000, 0.14, 1, false),
         (16.0, 9.0, -0.070, 3.0, 0.000, 0.14, 1, false),
@@ -184,12 +226,13 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
         (-14.0, 9.0, -0.080, -12.0, 0.000, 0.14, 1, false),
         (-29.0, 9.0, -0.150, -14.0, 0.000, 0.14, 1, false),
     ];
-    for (i, (at, wide, end, bend, lift, tip, split, top)) in locks.into_iter().enumerate() {
+    let locks = tops.into_iter().chain(unders);
+    for (i, (at, wide, end, bend, lift, tip, split, top)) in locks.enumerate() {
         let seed = i as f32 + 1.0;
         let look = Look {
-            top: if top { MIDDLE } else { UNDER },
-            low: if top { LIGHT } else { ROOT },
-            end: if top { LIGHT } else { ROOT },
+            top: if top { who().middle } else { who().under },
+            low: if top { who().light } else { who().root },
+            end: if top { who().light } else { who().root },
             fade: 0.9,
             shine: if top { 0.50 } else { -1.0 },
             dark: if top { 0.0 } else { 0.8 },
@@ -207,7 +250,7 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
                 tip,
                 split,
                 step: 0.13,
-                round: 0.75,
+                round: if blunt && top { 0.15 } else { 0.75 },
                 slant: -0.03 * bend.signum(),
                 seed,
                 rows: 44,
@@ -228,7 +271,7 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
         all.push(lock.calm(round, 0.62));
     }
     // Thin strands that fell out of the big locks.
-    let tiles = thin_tiles(page, LIGHT, 0.9, 300.0);
+    let tiles = thin_tiles(page, who().light, 0.9, 300.0);
     for i in 0..15 {
         let k = |j: f32| random(vec3(i as f32 * 1.7, j, 8.0));
         let at = -46.0 + 92.0 * (i as f32 + k(1.0)) / 15.0;
@@ -264,7 +307,215 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
 }
 
 pub fn hair(page: &mut Page) -> Vec<Mesh> {
+    let mut all = cap(page);
+    if who().hair == Hair::Tail {
+        all.extend(swept(page));
+    } else {
+        all.extend(loose(page));
+    }
+    all
+}
+
+/// Hair that hangs down all around the head, in two layers.
+fn loose(page: &mut Page) -> Vec<Mesh> {
+    let long = who().hair == Hair::Long;
+    // How far down it reaches: short beside the face, and at her back as long as the cut is.
+    let end = |phi: f32| {
+        let back = step(92.0, 112.0, phi.abs());
+        if long {
+            mix(-0.98, -4.75, back)
+        } else {
+            mix(-0.94, -0.80, back)
+        }
+    };
+    let mut starts: Vec<(f32, f32, bool, f32)> = Vec::new(); // Where, half width in degrees, upper layer?, height.
+    for i in 0..13 {
+        let phi = 58.0 + i as f32 * (244.0 / 12.0);
+        starts.push((phi, 13.5, true, 0.050 + 0.030 * (i % 2) as f32));
+        starts.push((phi + 10.0, 13.0, false, -0.010));
+    }
+    for i in 0..30 {
+        let k = |j: f32| random(vec3(i as f32 * 2.9, j, 14.0));
+        let phi = 56.0 + 248.0 * (i as f32 + k(1.0)) / 30.0;
+        starts.push((phi, mix(0.9, 2.1, k(2.0)), true, 0.100 + 0.035 * k(3.0)));
+    }
+    let tiles = thin_tiles(page, who().tip, if long { 0.72 } else { 0.85 }, 440.0);
     let mut all = Vec::new();
+    for (i, (phi, wide, top, lift)) in starts.into_iter().enumerate() {
+        let phi = if phi > 180.0 { phi - 360.0 } else { phi };
+        let seed = 400.0 + i as f32;
+        let thin = wide < 5.0;
+        let k = |j: f32| random(vec3(seed, j, 3.0));
+        let end = end(phi) * (1.0 + 0.10 * (k(1.0) - 0.5)) + if top { 0.0 } else { 0.06 };
+        let length = 1.62 - end;
+        let look = Look {
+            top: if top { who().middle } else { who().under },
+            low: if top { who().light } else { who().root },
+            end: if top { who().tip } else { who().root },
+            fade: if long { 0.72 } else { 0.80 },
+            shine: if top { 0.85 / length } else { -1.0 },
+            dark: if top { 0.0 } else { 0.7 },
+        };
+        let tile = if thin {
+            tiles[i % 4]
+        } else {
+            page.tile(230, if length > 3.0 { 1100 } else { 560 }, ink(seed, look))
+        };
+        let wide = wide.to_radians() * 0.86;
+        let sway = 5.0 * (k(2.0) - 0.5);
+        let straight = long && phi.abs() < 92.0;
+        let lock = strand(
+            Lock {
+                wide,
+                thick: if thin { 0.010 } else { 0.050 },
+                bulge: if thin { 0.012 } else { 0.055 },
+                root: if thin { 0.5 } else { 0.45 },
+                taper: if straight {
+                    0.85
+                } else if long {
+                    0.72
+                } else {
+                    0.55
+                },
+                tip: if straight { 0.75 } else { 0.10 },
+                split: if thin {
+                    1
+                } else if straight {
+                    2
+                } else {
+                    3
+                },
+                step: if straight { 0.02 } else { 0.10 },
+                round: if straight { 0.15 } else { 0.9 },
+                slant: 0.0,
+                seed,
+                rows: if length > 3.0 { 64 } else { 44 },
+            },
+            tile,
+            |v, side, up| {
+                let crown = 0.30;
+                let s = crown + (length - crown) * v;
+                let y = lay(phi, s, 0.0).y;
+                let back = step(80.0, 120.0, phi.abs());
+                let puff = 0.11 * (PI * ((v - 0.1) / 0.9).clamp(0.0, 1.0).powf(0.8)).sin();
+                let mut off = (lift + puff) * step(0.0, 0.25, v) + up;
+                if long {
+                    // Clear of the collar and the back.
+                    off += 0.34 * step(-0.05, -0.75, y) * back;
+                } else {
+                    off -= 0.20 * step(0.76, 1.0, v); // The ends turn in under the jaw.
+                }
+                let wave = sway * (v * 5.0 + seed).sin() * step(0.3, 1.0, v);
+                let mut p = lay(phi + wave - (side / 0.86).to_degrees(), s, off);
+                p.x *= mix(1.0, 0.70, step(-0.9, -3.6, y));
+                world(p)
+            },
+        );
+        all.push(lock.calm(
+            |p| {
+                let q = (p - HEAD) / UNIT;
+                vec3(q.x / 0.7, (q.y - 0.06).max(0.0), q.z / 0.85).normalize_or(Vec3::Y)
+            },
+            0.55,
+        ));
+    }
+    all
+}
+
+/// Which bones carry a place of hair that hangs free at her back.
+pub fn hang(p: Vec3) -> Vec<(String, f32)> {
+    let q = (p - HEAD) / UNIT;
+    let free = step(0.3, -0.2, q.z);
+    let t = (-0.60 - q.y) / 0.90;
+    let on = step(-0.5, 0.3, t) * free;
+    let mut all = vec![("head".to_string(), 1.0 - on)];
+    for i in 0..5 {
+        let at = (t - 0.5).clamp(0.0, 4.0);
+        all.push((
+            format!("braid_{i}"),
+            on * (1.0 - (at - i as f32).abs()).max(0.0),
+        ));
+    }
+    all.into_iter().filter(|a| a.1 > 0.001).collect()
+}
+
+/// What she wears in her hair.
+pub fn worn(page: &Page) -> Vec<Mesh> {
+    let mut all = Vec::new();
+    let small = |shape: &Shape, c: Vec3, r: f32, color: u32| {
+        skin("toon", shape, c - r, c + r, 0.0013, &|_, _| rgb(color))
+            .lighter(0.00006)
+            .inked(page.white())
+    };
+    match who().hair {
+        Hair::Bob => {
+            // Work goggles, pushed up over the fringe.
+            for side in [1.0f32, -1.0] {
+                let c = world(lay(17.0 * side, 0.92, 0.33));
+                let out = (c - world(vec3(0.0, 0.05, 0.0))).normalize();
+                all.push(small(
+                    &move |p| ring(p, c, out, 0.0225, 0.0060),
+                    c,
+                    0.032,
+                    0xe9b44c,
+                ));
+                all.push(small(
+                    &move |p| rod(p, c - out * 0.012, c - out * 0.001, 0.0215, 0.003),
+                    c,
+                    0.030,
+                    0x1d4a57,
+                ));
+                let light = c + vec3(-0.006, 0.007, 0.0) + out * 0.001;
+                all.push(small(
+                    &move |p| ellipsoid(p, light, Vec3::splat(0.0036)),
+                    light,
+                    0.007,
+                    0xbff5f2,
+                ));
+            }
+            let (rows, cols) = (4, 90);
+            let mut points = Vec::new();
+            for j in 0..rows {
+                for i in 0..cols {
+                    let phi = i as f32 / (cols - 1) as f32 * 360.0;
+                    let s = 0.90 + 0.28 * (0.5 - 0.5 * phi.to_radians().cos());
+                    let k = j as f32 / (rows - 1) as f32 - 0.5;
+                    points.push(world(lay(phi, s + 0.13 * k, 0.300 - 0.10 * k * k)));
+                }
+            }
+            let n = points.len();
+            let mut band = grid("toon", (rows, cols), false, points, vec![page.white(); n]);
+            if band.normals[n / 2].dot(band.points[n / 2] - HEAD) < 0.0 {
+                band = band.flipped();
+            }
+            band.colors = vec![rgb(who().deep); n];
+            all.push(band);
+        }
+        Hair::Long => {
+            // Two lightning rods with a spark at each tip.
+            for side in [1.0f32, -1.0] {
+                let a = world(lay(66.0 * side, 0.92, 0.08));
+                let way = vec3(0.34 * side, 0.50, -0.80).normalize();
+                let b = a + way * 0.095;
+                let rods = move |p: Vec3| {
+                    let mut d = cone(p, a, b, 0.0060, 0.0022);
+                    for k in [0.22, 0.34, 0.46] {
+                        d = d.min(ring(p, a.lerp(b, k), way, 0.0078, 0.0024));
+                    }
+                    d.min(sphere(p, a, 0.0125))
+                };
+                all.push(small(&rods, a.lerp(b, 0.5), 0.085, 0xe9b44c));
+                let mut spark = small(&move |p| sphere(p, b, 0.0072), b, 0.010, 0xd9b8ff);
+                spark.material = "plain".into();
+                all.push(spark);
+            }
+        }
+        Hair::Tail => {}
+    }
+    all
+}
+
+fn cap(page: &mut Page) -> Vec<Mesh> {
     // The dark layer under everything.
     let under = page.white();
     let cap = |p: Vec3| {
@@ -280,11 +531,16 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         world(vec3(-0.95, -0.6, -1.1)),
         world(vec3(0.95, 1.2, 1.0)),
         0.0034,
-        &|_, _| rgb(ROOT),
+        &|_, _| rgb(who().root),
     )
     .inked(under);
     cap.shade.fill(0.85);
-    all.push(cap.lighter(0.0002).calm(round, 0.6));
+    vec![cap.lighter(0.0002).calm(round, 0.6)]
+}
+
+/// Hair that is swept back into the knot, with long locks beside the face.
+fn swept(page: &mut Page) -> Vec<Mesh> {
+    let mut all = Vec::new();
     // Swept back from the face and up from the neck, into the knot.
     let heart = vec3(0.0, 0.10, -0.06);
     let radius = vec3(0.755, 0.93, 0.87);
@@ -325,13 +581,13 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         .at(phi);
         starts.push((phi * side, up, mix(0.014, 0.036, k(2.0)), true));
     }
-    let tiles_up = thin_tiles(page, MIDDLE, 0.7, 340.0);
+    let tiles_up = thin_tiles(page, who().middle, 0.7, 340.0);
     for (i, (phi, up, wide, top)) in starts.into_iter().enumerate() {
         let seed = 20.0 + i as f32;
         let look = Look {
-            top: if top { MIDDLE } else { ROOT },
-            low: if top { LIGHT } else { ROOT },
-            end: if top { MIDDLE } else { ROOT },
+            top: if top { who().middle } else { who().root },
+            low: if top { who().light } else { who().root },
+            end: if top { who().middle } else { who().root },
             fade: 0.7,
             shine: if top && wide > 0.1 { 0.42 } else { -1.0 },
             dark: if top { 0.0 } else { 0.35 },
@@ -383,7 +639,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         all.push(lock.calm(round, 0.55));
     }
     // Loose strands beside the face, which never lie quite in order.
-    let tiles = thin_tiles(page, TIP, 0.62, 320.0);
+    let tiles = thin_tiles(page, who().tip, 0.62, 320.0);
     for i in 0..14 {
         let side = if i % 2 == 0 { 1.0f32 } else { -1.0 };
         let k = |j: f32| random(vec3(i as f32 * 2.3, j, 4.0));
@@ -445,9 +701,9 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         {
             let seed = 60.0 + i as f32 + 5.0 * side;
             let look = Look {
-                top: if top { MIDDLE } else { UNDER },
-                low: if top { LIGHT } else { ROOT },
-                end: TIP,
+                top: if top { who().middle } else { who().under },
+                low: if top { who().light } else { who().root },
+                end: who().tip,
                 fade: 0.55,
                 shine: if top { 0.30 } else { -1.0 },
                 dark: if top { 0.0 } else { 0.7 },
@@ -569,13 +825,13 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
         .lighter(0.0001)
         .inked(white),
     );
-    let tiles = thin_tiles(page, TIP, 0.48, 360.0);
+    let tiles = thin_tiles(page, who().tip, 0.48, 360.0);
     for (i, (angle, far, wide, long, top)) in locks.into_iter().enumerate() {
         let seed = 90.0 + i as f32;
         let look = Look {
-            top: if top { MIDDLE } else { ROOT },
-            low: if top { LIGHT } else { ROOT },
-            end: TIP,
+            top: if top { who().middle } else { who().root },
+            low: if top { who().light } else { who().root },
+            end: who().tip,
             fade: 0.48,
             shine: if top && wide > 0.1 { 0.17 } else { -1.0 },
             dark: if top { 0.0 } else { 0.35 },

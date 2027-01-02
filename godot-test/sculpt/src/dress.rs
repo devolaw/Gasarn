@@ -5,6 +5,7 @@ use crate::face::head_shape;
 use crate::hair::tail_path;
 use crate::model::*;
 use crate::shape::*;
+use crate::who::who;
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
 use std::sync::LazyLock;
@@ -16,12 +17,7 @@ pub const HIP: Vec3 = vec3(0.076, 0.925, -0.004);
 pub const KNEE: Vec3 = vec3(0.086, 0.505, 0.008);
 pub const ANKLE: Vec3 = vec3(0.090, 0.092, -0.022);
 
-const AMBER: u32 = 0xf78f16;
-const NAVY: u32 = 0x27345c;
-const DEEP: u32 = 0x1a2242;
-const CREAM: u32 = 0xf6f1e6;
 const BRASS: u32 = 0xe9b44c;
-const SEA: u32 = 0x45c3cf;
 
 pub fn bones() -> Vec<Bone> {
     let mut all: Vec<Bone> = Vec::new();
@@ -217,7 +213,12 @@ static LEG: LazyLock<Cuts> = LazyLock::new(|| {
 fn body(p: Vec3) -> f32 {
     let q = on_both(p);
     let y = p.y.clamp(0.885, 1.440);
-    let mut d = TORSO.oval(y, p.x, p.z - TORSO.0[3].at(y), 0.0);
+    let mut d = TORSO.oval(
+        y,
+        p.x,
+        p.z - TORSO.0[3].at(y),
+        who().broad * step(1.08, 1.28, y),
+    );
     d = d.max(0.0).hypot(p.y - y) + d.min(0.0);
     d = melt(
         d,
@@ -252,6 +253,7 @@ fn shank(y: f32) -> Vec3 {
 fn leg_by(q: Vec3, grow: f32) -> f32 {
     let y = q.y.clamp(0.090, 0.930);
     let c = shank(y);
+    let grow = grow + who().limb;
     let d = LEG.oval(y, q.x - c.x, q.z - c.z, grow);
     (d.max(0.0).hypot(q.y - y) + d.min(0.0)) * 0.96
 }
@@ -297,7 +299,7 @@ fn suit(p: Vec3) -> f32 {
 }
 
 fn open(y: f32) -> f32 {
-    mix(0.052, 0.082, step(1.16, 1.42, y))
+    mix(0.052, 0.082, step(1.16, 1.42, y)) * who().open
 }
 
 /// The short jacket hangs loose from the shoulders and the chest.
@@ -331,7 +333,7 @@ fn jacket_solid(p: Vec3) -> f32 {
     let gather = crest(a * 2.55 + 0.5 * (p.y * 30.0).sin() + wild * 0.6)
         * step(1.260, 1.180, p.y)
         * step(1.155, 1.170, p.y);
-    d - 0.0045 * step(1.24, 1.16, p.y) - 0.0034 * fan - 0.0050 * gather
+    d - who().broad - 0.0045 * step(1.24, 1.16, p.y) - 0.0034 * fan - 0.0050 * gather
 }
 
 fn jacket(p: Vec3) -> f32 {
@@ -419,6 +421,80 @@ fn cuff(q: Vec3) -> f32 {
         rod(q, a + arm_way() * 0.02, b + arm_way() * 0.03, 0.0262, 0.003),
         0.003,
     )
+}
+
+/// A strong bare arm: shoulder, biceps and triceps, elbow, and the thick upper part of the forearm.
+fn arm(q: Vec3) -> f32 {
+    let (way, low) = ((ELBOW - SHOULDER).normalize(), arm_way());
+    let front = (Vec3::Z - way * way.z).normalize();
+    let at = |t: f32, out: f32| SHOULDER.lerp(ELBOW, t) + front * out;
+    let mut d = cone(q, SHOULDER, ELBOW, 0.0370, 0.0285);
+    d = melt(
+        d,
+        cone(q, at(0.02, 0.0), at(0.30, 0.0), 0.0455, 0.0330),
+        0.020,
+    );
+    d = melt(
+        d,
+        cone(q, at(0.42, 0.010), at(0.72, 0.008), 0.0290, 0.0250),
+        0.014,
+    );
+    d = melt(
+        d,
+        cone(q, at(0.36, -0.011), at(0.66, -0.008), 0.0300, 0.0240),
+        0.014,
+    );
+    d = melt(d, cone(q, ELBOW, WRIST, 0.0285, 0.0200), 0.016);
+    let thick = cone(
+        q,
+        ELBOW + low * 0.030 + Vec3::Z * 0.004,
+        ELBOW + low * 0.110,
+        0.0325,
+        0.0265,
+    );
+    d = melt(d, thick, 0.022);
+    d = melt(
+        d,
+        sphere(q, ELBOW + vec3(0.003, -0.002, -0.014), 0.0210),
+        0.012,
+    );
+    // The line between the shoulder muscle and the arm, and between the two sides of it.
+    let (t, a) = around(q, SHOULDER, ELBOW, Vec3::Z);
+    let groove = |x: f32, w: f32| (-(x / w).powi(2)).exp();
+    d += 0.0022 * groove(t - 0.092 - 0.012 * a.cos(), 0.007);
+    d += 0.0020 * groove(a.abs() - 1.45, 0.16) * step(0.09, 0.13, t) * step(0.235, 0.20, t);
+    both(d, (q - ELBOW).dot(low) - 0.205, 0.004)
+}
+
+/// How far a place is over the lower edge of shoulder plate `k`.
+fn plate_line(q: Vec3, k: usize) -> f32 {
+    let down = vec3(0.50, -0.86, 0.0);
+    (q - SHOULDER).dot(down) - [0.022, 0.050, 0.076][k] - 1.6 * (q.z - SHOULDER.z).powi(2)
+}
+
+/// Three plates that lie over each other like the tiles of a roof.
+fn shoulder_plate(q: Vec3, k: usize) -> f32 {
+    let c = SHOULDER + vec3(0.014, 0.000, 0.0);
+    let grow = [0.011, 0.005, 0.0][k];
+    let shell = ellipsoid(q, c, vec3(0.054, 0.058, 0.060) + grow);
+    let from = [0.20, -0.008, 0.022][k];
+    let line = plate_line(q, k);
+    let form = if k == 0 {
+        line.max(SHOULDER.x - 0.030 - q.x)
+    } else {
+        line.max(from - (line + [0.022, 0.050, 0.076][k]))
+    };
+    // A raised rib runs over the middle of the upper plate.
+    let rib = if k == 0 {
+        0.0045 * bell(q.z - c.z, 0.011)
+    } else {
+        0.0
+    };
+    both((shell - rib).abs() - 0.0034, form, 0.0025)
+}
+
+fn bell(x: f32, w: f32) -> f32 {
+    (-(x / w).powi(2)).exp()
 }
 
 // ---- which bone carries what
@@ -806,35 +882,46 @@ fn tails(page: &mut Page) -> Vec<Mesh> {
     for side in [1.0f32, -1.0] {
         let at = move |u: f32, v: f32| {
             let q = if side > 0.0 { u } else { 1.0 - u };
-            flap(side * mix(0.045, 0.98, q), v)
+            flap(side * mix(0.045, who().across, q), v * who().long)
         };
         let out = move |u: f32, v: f32| -> Ink {
             let q = if side > 0.0 { u } else { 1.0 - u };
             let edge = (q * 0.30).min((1.0 - q) * 0.30).min((1.0 - v) * 0.44);
-            let mut c = blend(rgb(AMBER), rgb(0xe8791a), step(0.25, 1.0, v));
+            let mut c = blend(
+                rgb(who().main),
+                rgb(who().main) * vec3(0.84, 0.68, 0.80),
+                step(0.25, 1.0, v),
+            );
             let fold = (q * 21.0 + 1.5 * (v * 3.0).sin()).sin() * step(0.05, 0.5, v) + 0.25 * v;
             let bias = if fold > 0.95 { 0.24 } else { 0.5 };
             if edge < 0.020 {
-                c = rgb(CREAM);
+                c = rgb(who().pale);
             }
             if edge < 0.0045 || band(edge, 0.0205, 0.0016) {
-                c = rgb(NAVY);
+                c = rgb(who().dark);
             }
             if band(edge, 0.028, 0.0011) {
-                c = rgb(CREAM);
+                c = rgb(who().pale);
             }
             // Her number, large, on the left side.
             let at = vec2((0.55 - q) * 0.34, (0.60 - v) * 0.40);
-            if side > 0.0 && print("07", at, 0.085)
+            if side > 0.0 && print(who().number, at, 0.085)
                 || side > 0.0 && print("TIDE WATCH", at + Vec2::Y * 0.060, 0.016)
             {
-                c = rgb(CREAM);
+                c = rgb(who().pale);
             }
             (c, bias)
         };
         let inside = |u: f32, v: f32| -> Ink {
             let stripe = ((u * 0.5 + v) * 16.0).fract() < 0.10;
-            (if stripe { rgb(0x35508a) } else { rgb(NAVY) }, 0.5)
+            (
+                if stripe {
+                    rgb(who().panel)
+                } else {
+                    rgb(who().dark)
+                },
+                0.5,
+            )
         };
         all.extend(sheet_pair(
             page,
@@ -858,7 +945,7 @@ fn collar(page: &mut Page) -> Vec<Mesh> {
             .max(0.0)
             .sqrt();
         let r = mix(0.066, 0.094, v.powf(0.8)) + 0.008 * front * v;
-        let high = mix(0.088, 0.066, front) * mix(0.25, 1.0, tip);
+        let high = mix(0.088, 0.066, front) * mix(0.25, 1.0, tip) * who().collar;
         vec3(
             a.sin() * r * 1.10,
             1.416 - 0.020 * front + high * v,
@@ -869,16 +956,24 @@ fn collar(page: &mut Page) -> Vec<Mesh> {
     let out = move |u: f32, v: f32| -> Ink {
         let e = edge(u, v);
         let c = if e < 0.0035 || band(e, 0.015, 0.0012) {
-            NAVY
+            who().dark
         } else if e < 0.015 {
-            CREAM
+            who().pale
         } else {
-            AMBER
+            who().main
         };
         (rgb(c), 0.5)
     };
-    let inside =
-        move |u: f32, v: f32| -> Ink { (rgb(if edge(u, v) < 0.004 { NAVY } else { CREAM }), 0.47) };
+    let inside = move |u: f32, v: f32| -> Ink {
+        (
+            rgb(if edge(u, v) < 0.004 {
+                who().dark
+            } else {
+                who().pale
+            }),
+            0.47,
+        )
+    };
     sheet_pair(page, (18, 70), (900, 180), &at, &inside, &out, 0.006)
 }
 
@@ -929,6 +1024,27 @@ fn letter(c: char) -> &'static [&'static [(f32, f32)]] {
             (2.7, 0.0),
             (1.3, 0.0),
         ]],
+        '1' => &[&[(0.6, 4.6), (2.2, 6.0), (2.2, 0.0)]],
+        '2' => &[&[
+            (0.0, 4.6),
+            (1.2, 6.0),
+            (3.0, 6.0),
+            (4.0, 4.8),
+            (4.0, 3.9),
+            (0.0, 0.0),
+            (4.0, 0.0),
+        ]],
+        '3' => &[&[
+            (0.0, 6.0),
+            (4.0, 6.0),
+            (1.8, 3.6),
+            (3.0, 3.6),
+            (4.0, 2.5),
+            (4.0, 1.1),
+            (2.9, 0.0),
+            (1.0, 0.0),
+            (0.0, 1.0),
+        ]],
         '7' => &[&[(0.0, 6.0), (4.0, 6.0), (4.0, 4.9), (1.6, 0.0)]],
         _ => &[],
     }
@@ -962,31 +1078,31 @@ fn emblem(p: Vec2) -> Option<u32> {
         return None;
     }
     if r > 0.88 {
-        return Some(NAVY);
+        return Some(who().dark);
     }
     let a = p.x.abs();
     let tower = p.y > -0.62 && p.y < 0.16 && a < mix(0.20, 0.12, (p.y + 0.62) / 0.78);
     if tower {
         return Some(if ((p.y + 0.62) * 5.2 + a * 0.5).fract() < 0.5 {
-            NAVY
+            who().dark
         } else {
-            CREAM
+            who().pale
         });
     }
     if band(p.y, 0.19, 0.03) && a < 0.18 || band(p.y, -0.66, 0.05) && a < 0.42 {
-        return Some(NAVY);
+        return Some(who().dark);
     }
     if p.y > 0.22 && p.y < 0.42 && a < 0.10 {
         return Some(0xffd34f);
     }
     if p.y >= 0.42 && p.y < 0.60 && a < 0.15 * (0.60 - p.y) / 0.18 {
-        return Some(NAVY);
+        return Some(who().dark);
     }
     let lamp = p - vec2(0.0, 0.32);
     if a > 0.14 && lamp.y.abs() < 0.05 + 0.24 * (a - 0.14) {
-        return Some(AMBER);
+        return Some(who().main);
     }
-    Some(CREAM)
+    Some(who().pale)
 }
 
 fn brass(_: Vec3, n: Vec3) -> Vec3 {
@@ -1079,19 +1195,19 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         .retain(|f| !f.iter().all(|i| hidden[*i as usize]));
     let suit_ink = |p: Vec3| -> Ink {
         let q = on_both(p);
-        let mut c = rgb(NAVY);
+        let mut c = rgb(who().dark);
         let front = p.z > -0.01;
         // A lighter part in the middle, which makes her look slim, with a thin bright line around it.
         let waist = mix(0.030, 0.062, step(1.10, 1.30, p.y)) * step(0.885, 1.04, p.y);
         if front && p.y > 0.90 && p.y < 1.425 {
             if q.x < waist {
-                c = rgb(0x3d5288);
+                c = rgb(who().panel);
             }
             if band(q.x, waist, 0.0016) {
-                c = rgb(SEA);
+                c = rgb(who().glow);
             }
             if q.x < 0.0011 {
-                c = rgb(DEEP);
+                c = rgb(who().deep);
             }
         }
         if p.y < 1.00 {
@@ -1101,34 +1217,38 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
             let edge = mix(0.55, 1.25, step(0.56, 0.90, p.y));
             let end = mix(2.5, 2.1, step(0.56, 0.90, p.y));
             if turn > edge && turn < end {
-                c = rgb(0x3d5288);
+                c = rgb(who().panel);
             }
             if band(turn, edge, 0.035) {
-                c = rgb(SEA);
+                c = rgb(who().glow);
             }
             if band(turn, edge + 0.16, 0.05) && p.y > 0.60 && p.y < 0.86 {
-                c = rgb(CREAM);
+                c = rgb(who().pale);
             }
             if band(turn, -1.55, 0.02) {
-                c = rgb(DEEP);
+                c = rgb(who().deep);
             }
         }
         if p.y > 1.462 {
-            c = rgb(SEA);
+            c = rgb(who().glow);
         } else if p.y > 1.454 {
-            c = rgb(DEEP);
+            c = rgb(who().deep);
         }
         // Straps around the left leg, and a seam above the knee.
         if p.x > 0.0 && p.y < 0.90 {
             let y = p.y - 0.06 * (p.x - HIP.x);
             for at in [0.790, 0.755] {
                 if band(y, at, 0.0095) {
-                    c = rgb(if band(y, at, 0.0078) { 0x8a5430 } else { DEEP });
+                    c = rgb(if band(y, at, 0.0078) {
+                        0x8a5430
+                    } else {
+                        who().deep
+                    });
                 }
             }
         }
         if band(p.y, 0.575, 0.0016) || band(p.y, 0.586, 0.0008) {
-            c = rgb(SEA);
+            c = rgb(who().glow);
         }
         (c, 0.5)
     };
@@ -1159,7 +1279,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
     .lighter(0.00006);
     let jacket_ink = |p: Vec3| -> Ink {
         let q = on_both(p);
-        let mut c = rgb(AMBER);
+        let mut c = rgb(who().main);
         if p.z < -0.02
             && let Some(sign) = emblem(vec2(-p.x, p.y - 1.305) / 0.056)
         {
@@ -1168,37 +1288,41 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         // A band across the chest and the back.
         let y = p.y - 0.10 * (q.x - 0.06).max(0.0);
         if p.z > -0.02 && band(y, 1.222, 0.0100) || p.z <= -0.02 && band(y, 1.222, 0.0115) {
-            c = rgb(CREAM);
+            c = rgb(who().pale);
         }
         // A cream yoke over the shoulders, and a pocket with a flap on each side of the chest.
         // It ends before the sleeve begins, because the line where both meet moves with the arm.
         let yoke = -both(1.368 - p.y, q.x - 0.092, 0.012);
         if yoke > 0.0 {
-            c = rgb(if yoke < 0.0018 { NAVY } else { CREAM });
+            c = rgb(if yoke < 0.0018 {
+                who().dark
+            } else {
+                who().pale
+            });
         }
         if p.z > 0.0 && !band(q.x, 0.0, 0.066) {
             let a = vec2((q.x - 0.098).abs() - 0.017, (p.y - 1.262).abs() - 0.0205);
             let box_edge = a.x.max(a.y);
             let flap = p.y - 1.269 - 0.25 * (q.x - 0.098).abs();
             if box_edge < 0.0 && (box_edge > -0.0011 || flap.abs() < 0.0008) {
-                c = rgb(0x9c470c);
+                c = rgb(who().main) * 0.36;
             }
             if p.x > 0.0 && flap > 0.002 && box_edge < -0.004 && band(p.y, 1.2775, 0.0015) {
-                c = rgb(CREAM);
+                c = rgb(who().pale);
             }
         }
         if p.z < -0.02 {
             let at = vec2(-p.x, p.y - 1.2225);
             if print("TIDE WATCH", at, 0.0095) {
-                c = rgb(NAVY);
+                c = rgb(who().dark);
             }
         }
         let to = y - 1.222;
         if band(to.abs(), if p.z > -0.02 { 0.0118 } else { 0.0133 }, 0.0015) {
-            c = rgb(NAVY);
+            c = rgb(who().dark);
         }
         if band(q.x, 0.118, 0.0009) && p.y > 1.24 && p.y < 1.35 {
-            c = rgb(0xb8580f);
+            c = rgb(who().main) * 0.5;
         }
         let bias = 0.5;
         (c, bias)
@@ -1207,12 +1331,40 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         painted(page, mesh, &jacket, 2.1, &jacket_ink),
         trunk.clone(),
     ));
-    let hem = skin("toon", &jacket_hem, low, high, 0.0022, &|_, _| rgb(NAVY))
-        .lighter(0.00008)
-        .inked(page.white());
+    let hem = skin("toon", &jacket_hem, low, high, 0.0022, &|_, _| {
+        rgb(who().dark)
+    })
+    .lighter(0.00008)
+    .inked(page.white());
     all.push((hem, trunk.clone()));
-    for part in collar(page) {
-        all.push((part, vec!["chest", "shoulder.l", "shoulder.r"]));
+    if !who().sleeves {
+        let mesh =
+            skin("toon", &chest_plate, low, high, 0.0022, &|_, _| Vec3::ONE).lighter(0.00005);
+        let ink = |p: Vec3| -> Ink {
+            let (x, y) = (p.x.abs() - 0.064, p.y - 1.300);
+            let edge = (x.abs() - 0.036)
+                .max(y.abs() - 0.050)
+                .max(x * 0.7 - y * 0.7 - 0.050)
+                .max(x * 0.7 + y * 0.7 - 0.050);
+            let mut c = if edge > -0.0025 {
+                who().deep
+            } else {
+                who().pale
+            };
+            if p.x > 0.0 && print(who().number, vec2(p.x - 0.064, y - 0.010), 0.030) {
+                c = who().deep;
+            }
+            if band(y, -0.030, 0.004) && edge < -0.006 {
+                c = who().glow;
+            }
+            (rgb(c), 0.5)
+        };
+        all.push((painted(page, mesh, &chest_plate, 2.0, &ink), trunk.clone()));
+    }
+    if who().collar > 0.0 {
+        for part in collar(page) {
+            all.push((part, vec!["chest", "shoulder.l", "shoulder.r"]));
+        }
     }
     for part in tails(page) {
         all.push((part, vec!["skirt"]));
@@ -1233,7 +1385,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
             0.002,
         )
     };
-    for (shape, color) in [(&belt as &Shape, DEEP), (&strap as &Shape, 0x6b4226)] {
+    for (shape, color) in [(&belt as &Shape, who().deep), (&strap as &Shape, 0x6b4226)] {
         let mesh = skin(
             "toon",
             shape,
@@ -1297,8 +1449,10 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
             vec!["hips"],
         ));
     }
-    for mesh in lantern(page, vec3(-0.168, 0.930, -0.045)) {
-        all.push((mesh, vec!["hips"]));
+    if who().name == "keeper" {
+        for mesh in lantern(page, vec3(-0.168, 0.930, -0.045)) {
+            all.push((mesh, vec!["hips"]));
+        }
     }
     // The lamp stone on her collar.
     let c = vec3(0.0, 1.430, 0.030);
@@ -1337,43 +1491,108 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         all.push((mesh.clone(), left.to_vec()));
         all.push((mesh.mirrored(), right.to_vec()));
     };
-    let (low, high) = (vec3(0.05, 0.82, -0.11), vec3(0.50, 1.47, 0.10));
-    let mesh = skin("toon", &sleeve, low, high, 0.0026, &|_, _| Vec3::ONE).lighter(0.00003);
-    let sleeve_ink = |p: Vec3| -> Ink {
-        let up = (ELBOW - SHOULDER).normalize();
-        let (t, s) = ((p - SHOULDER).dot(up), (p - ELBOW).dot(arm_way()));
-        let mut c = rgb(AMBER);
-        if band(t, 0.128, 0.011) || band(t, 0.158, 0.005) {
-            c = rgb(CREAM);
+    if who().sleeves {
+        let (low, high) = (vec3(0.05, 0.82, -0.11), vec3(0.50, 1.47, 0.10));
+        let mesh = skin("toon", &sleeve, low, high, 0.0026, &|_, _| Vec3::ONE).lighter(0.00003);
+        let sleeve_ink = |p: Vec3| -> Ink {
+            let up = (ELBOW - SHOULDER).normalize();
+            let (t, s) = ((p - SHOULDER).dot(up), (p - ELBOW).dot(arm_way()));
+            let mut c = rgb(who().main);
+            if band(t, 0.128, 0.011) || band(t, 0.158, 0.005) {
+                c = rgb(who().pale);
+            }
+            if band((t - 0.128).abs(), 0.0125, 0.0014) {
+                c = rgb(who().dark);
+            }
+            // The sign of the keepers on the upper arm.
+            let out = vec3(0.80, 0.55, 0.0).normalize();
+            if (p - SHOULDER - up * t).dot(out) > 0.0
+                && let Some(sign) = emblem(vec2(p.z - SHOULDER.z + 0.008, 0.076 - t) / 0.027)
+            {
+                return (rgb(sign), 0.5);
+            }
+            if s > 0.160 {
+                c = rgb(if s < 0.163 { who().dark } else { who().pale });
+            }
+            (c, 0.5)
+        };
+        pair(
+            painted(page, mesh, &sleeve, 1.6, &sleeve_ink),
+            &["shoulder.l", "upper_arm.l", "forearm.l"],
+            &["shoulder.r", "upper_arm.r", "forearm.r"],
+        );
+        let mesh = skin("toon", &cuff, low, high, 0.0020, &|_, _| rgb(who().dark))
+            .lighter(0.00008)
+            .inked(page.white());
+        pair(mesh, &["forearm.l"], &["forearm.r"]);
+    } else {
+        let (low, high) = (vec3(0.05, 0.90, -0.12), vec3(0.45, 1.47, 0.10));
+        let skin_row = page.tile(64, 8, |u, _| {
+            (
+                blend(rgb(who().skin), rgb(who().skin) * vec3(0.92, 0.72, 0.66), u),
+                0.5,
+            )
+        });
+        let mut mesh =
+            skin("skin", &arm, low, high, 0.0022, &|_, _| vec3(0.0, 1.0, 1.0)).lighter(0.00003);
+        mesh.lines = mesh.normals.clone();
+        for i in 0..mesh.points.len() {
+            let red = bell(
+                mesh.points[i].distance(ELBOW - vec3(0.0, 0.0, 0.030)),
+                0.022,
+            );
+            mesh.uvs[i] = skin_row.at(0.02 + 0.9 * red, 0.5);
         }
-        if band((t - 0.128).abs(), 0.0125, 0.0014) {
-            c = rgb(NAVY);
+        pair(
+            mesh,
+            &["upper_arm.l", "forearm.l"],
+            &["upper_arm.r", "forearm.r"],
+        );
+        // A band around the upper arm, and plates over the shoulder that move as one hard piece.
+        let wrap = |q: Vec3| {
+            let t = (q - SHOULDER).dot((ELBOW - SHOULDER).normalize());
+            both(
+                (arm(q) - 0.0015).abs() - 0.0025,
+                (t - 0.140).abs() - 0.011,
+                0.002,
+            )
+        };
+        let mesh = skin("toon", &wrap, low, high, 0.0020, &|_, _| rgb(who().pale))
+            .lighter(0.00006)
+            .inked(page.white());
+        pair(
+            mesh,
+            &["upper_arm.l", "forearm.l"],
+            &["upper_arm.r", "forearm.r"],
+        );
+        let (low, high) = (vec3(0.03, 1.26, -0.13), vec3(0.24, 1.50, 0.11));
+        for k in 0..3 {
+            let plate = move |q: Vec3| shoulder_plate(q, k);
+            let plate_ink = move |p: Vec3| -> Ink {
+                let t = plate_line(p, k);
+                let c = if t > -0.0035 {
+                    who().deep
+                } else if t > -0.0105 {
+                    who().glow
+                } else if k == 0 {
+                    who().main
+                } else {
+                    who().pale
+                };
+                (rgb(c), 0.5)
+            };
+            let mesh = skin("toon", &plate, low, high, 0.0021, &|_, _| Vec3::ONE).lighter(0.00005);
+            pair(
+                painted(page, mesh, &plate, 1.4, &plate_ink),
+                &["deltoid.l"],
+                &["deltoid.r"],
+            );
         }
-        // The sign of the keepers on the upper arm.
-        let out = vec3(0.80, 0.55, 0.0).normalize();
-        if (p - SHOULDER - up * t).dot(out) > 0.0
-            && let Some(sign) = emblem(vec2(p.z - SHOULDER.z + 0.008, 0.076 - t) / 0.027)
-        {
-            return (rgb(sign), 0.5);
-        }
-        if s > 0.160 {
-            c = rgb(if s < 0.163 { NAVY } else { CREAM });
-        }
-        (c, 0.5)
-    };
-    pair(
-        painted(page, mesh, &sleeve, 1.6, &sleeve_ink),
-        &["shoulder.l", "upper_arm.l", "forearm.l"],
-        &["shoulder.r", "upper_arm.r", "forearm.r"],
-    );
-    let mesh = skin("toon", &cuff, low, high, 0.0020, &|_, _| rgb(NAVY))
-        .lighter(0.00008)
-        .inked(page.white());
-    pair(mesh, &["forearm.l"], &["forearm.r"]);
+    }
     let (low, high) = (vec3(0.005, 0.0, -0.13), vec3(0.17, 0.48, 0.18));
     let mesh = skin("toon", &boot, low, high, 0.0024, &|_, _| Vec3::ONE).lighter(0.00006);
     let boot_ink = |p: Vec3| -> Ink {
-        let mut c = rgb(CREAM);
+        let mut c = rgb(who().pale);
         let x = p.x - shank(p.y).x;
         let front = p.z > shank(p.y).z;
         // A dark tongue with laces runs down the front.
@@ -1381,30 +1600,34 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         if front && p.y > 0.085 && p.y < 0.405 {
             if x.abs() < wide {
                 let k = ((p.y - 0.7 * x.abs()) * 44.0).fract();
-                c = rgb(if k < 0.20 { CREAM } else { NAVY });
+                c = rgb(if k < 0.20 { who().pale } else { who().dark });
             }
             if band(x.abs(), wide, 0.0014) {
-                c = rgb(DEEP);
+                c = rgb(who().deep);
             }
         }
         // The edge of the shaft is turned over.
         let rim = 0.412 + 0.030 * step(0.0, 0.05, p.z - shank(p.y).z);
         if p.y > rim {
-            c = rgb(if p.y < rim + 0.0032 { NAVY } else { AMBER });
+            c = rgb(if p.y < rim + 0.0032 {
+                who().dark
+            } else {
+                who().main
+            });
         }
         // A seam goes up each side, and a dark panel covers the calf.
         let back = shank(p.y).z - 0.010 - p.z;
         if p.y > 0.115 && p.y < rim {
             if back > 0.004 {
-                c = rgb(NAVY);
+                c = rgb(who().dark);
             } else if back > 0.0 {
-                c = rgb(SEA);
+                c = rgb(who().glow);
             }
         }
         if p.y < 0.115 {
             let heel = p.z + 0.030 + 0.25 * (p.y - 0.03);
             if heel < 0.0 {
-                c = rgb(NAVY);
+                c = rgb(who().dark);
             } else if heel < 0.0016 || band(p.y, 0.072 - 0.10 * (p.z - 0.02), 0.0009) && p.z < 0.09
             {
                 c = rgb(0x9a8f86);
@@ -1427,7 +1650,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         vec3(0.03, -0.006, -0.10),
         vec3(0.17, 0.05, 0.18),
         0.0017,
-        &|p, _| rgb(if p.y > 0.0215 { AMBER } else { DEEP }),
+        &|p, _| rgb(if p.y > 0.0215 { who().main } else { who().deep }),
     );
     pair(
         mesh.lighter(0.00008).inked(page.white()),
@@ -1445,11 +1668,11 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
             .max(x * 0.62 + y.abs() * 0.78 - 0.0500)
             .max(y - 0.046);
         let c = if edge > -0.0060 {
-            AMBER
+            who().main
         } else if edge > -0.0074 {
-            NAVY
+            who().dark
         } else {
-            CREAM
+            who().pale
         };
         (rgb(c), 0.5)
     };
@@ -1459,7 +1682,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         &["knee.r"],
     );
     let plate = |q: Vec3| knee_plate(q, false);
-    let mesh = skin("toon", &plate, low, high, 0.0017, &|_, _| rgb(DEEP)).lighter(0.00004);
+    let mesh = skin("toon", &plate, low, high, 0.0017, &|_, _| rgb(who().deep)).lighter(0.00004);
     pair(mesh.inked(page.white()), &["thigh.l"], &["thigh.r"]);
     #[allow(clippy::type_complexity)] // A table, and not a type for other code.
     let small: [(&Shape, f32, &Paint, &[&'static str], &[&'static str]); 2] = [
@@ -1473,7 +1696,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         (
             &toe_cap,
             0.0017,
-            &|_, _| rgb(NAVY),
+            &|_, _| rgb(who().dark),
             &["foot.l"],
             &["foot.r"],
         ),
@@ -1514,6 +1737,21 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
     all
 }
 
+/// Armour over the chest of the jacket.
+fn chest_plate(p: Vec3) -> f32 {
+    let x = p.x.abs() - 0.064;
+    let y = p.y - 1.300;
+    let form = (x.abs() - 0.036)
+        .max(y.abs() - 0.050)
+        .max(x * 0.7 - y * 0.7 - 0.050)
+        .max(x * 0.7 + y * 0.7 - 0.050);
+    both(
+        (jacket_solid(p) - 0.0035).abs() - 0.0045,
+        form.max(-p.z),
+        0.003,
+    )
+}
+
 /// The round lamps over her ears, with a small mast for the radio.
 pub fn ears(page: &Page) -> Vec<Mesh> {
     let c = vec3(0.0880, 1.572, -0.012);
@@ -1539,11 +1777,11 @@ pub fn ears(page: &Page) -> Vec<Mesh> {
     let mut all = Vec::new();
     for (mesh, material) in [
         (
-            thing(page, &cup, c, 0.11, 0.0015, &|_, _| rgb(CREAM)),
+            thing(page, &cup, c, 0.11, 0.0015, &|_, _| rgb(who().pale)),
             "toon",
         ),
         (
-            thing(page, &hoop, c, 0.05, 0.0013, &|_, _| rgb(AMBER)),
+            thing(page, &hoop, c, 0.05, 0.0013, &|_, _| rgb(who().main)),
             "toon",
         ),
         (

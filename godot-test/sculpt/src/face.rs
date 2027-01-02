@@ -9,6 +9,7 @@
 use crate::draw::*;
 use crate::model::*;
 use crate::shape::*;
+use crate::who::who;
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::sync::LazyLock;
 
@@ -36,8 +37,31 @@ struct Head {
     neck_back: Table,
 }
 
+/// The width of the head, with a stronger or a finer jaw.
+fn shaped(rows: &[(f32, f32)]) -> Table {
+    let jaw = |y: f32| mix(1.0, who().jaw, step(-0.30, -0.75, y));
+    Table::new(
+        &rows
+            .iter()
+            .map(|(y, w)| (*y, w * jaw(*y)))
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The edge of a lid. Its corners stay, and the middle opens as far as this person's eyes do.
+fn lid(rows: &[(f32, f32)]) -> Table {
+    let corner = |x: f32| mix(-0.055, 0.0, (x - INNER) / (OUTER - INNER));
+    let open = |x: f32, y: f32| corner(x) + (y - corner(x)) * who().lid;
+    Table::new(
+        &rows
+            .iter()
+            .map(|(x, y)| (*x, open(*x, *y)))
+            .collect::<Vec<_>>(),
+    )
+}
+
 static HEAD_TABLES: LazyLock<Head> = LazyLock::new(|| Head {
-    wide: Table::new(&[
+    wide: shaped(&[
         (1.0, 0.05),
         (0.97, 0.24),
         (0.8, 0.53),
@@ -183,7 +207,9 @@ fn relief(t: &Head, x: f32, y: f32) -> f32 {
     let nose = if y > -0.08 {
         0.0
     } else {
-        (t.line.at(y) - t.front.at(y)) * step(-0.08, -0.16, y) * bell(x, 0.0, t.ridge.at(y))
+        (t.line.at(y) - t.front.at(y))
+            * step(-0.08, -0.16, y)
+            * bell(x, 0.0, t.ridge.at(y) * who().nose)
     };
     // The wings of the nose, and the small groove above the lip.
     let wings = 0.026 * bell(a, 0.050, 0.026) * bell(y, -0.508, 0.026)
@@ -192,6 +218,7 @@ fn relief(t: &Head, x: f32, y: f32) -> f32 {
     let on = step(1.05, 0.55, a / LIPS);
     let line = bow(x);
     let lips = on
+        * who().lips
         * (0.021 * bell(y, line + 0.024, 0.021) * (1.0 - 0.14 * bell(x, 0.0, 0.020))
             + 0.030 * bell(y, line - 0.032, 0.025)
             - 0.012 * bell(y, line - 0.078, 0.022))
@@ -304,12 +331,11 @@ fn face_z(x: f32, y: f32) -> f32 {
 const EYE: Vec2 = vec2(0.360, -0.305);
 const WIDE: f32 = 1.0;
 const HIGH: f32 = 1.0;
-const TILT: f32 = 0.07;
 const INNER: f32 = -0.190;
 const OUTER: f32 = 0.200;
 
 static UPPER: LazyLock<Table> = LazyLock::new(|| {
-    Table::new(&[
+    lid(&[
         (INNER, -0.055),
         (-0.165, 0.002),
         (-0.11, 0.064),
@@ -321,7 +347,7 @@ static UPPER: LazyLock<Table> = LazyLock::new(|| {
     ])
 });
 static LOWER: LazyLock<Table> = LazyLock::new(|| {
-    Table::new(&[
+    lid(&[
         (INNER, -0.055),
         (-0.17, -0.076),
         (-0.12, -0.097),
@@ -464,12 +490,12 @@ fn give_moods(mesh: &mut Mesh, open: impl Fn(Vec3) -> Vec3) {
 
 /// Where a place of the eye is on the face, for her left side.
 fn on_face(x: f32, y: f32) -> Vec2 {
-    vec2(EYE.x + WIDE * x, EYE.y + HIGH * y + TILT * x)
+    vec2(EYE.x + WIDE * x, EYE.y + HIGH * y + who().tilt * x)
 }
 
 fn to_eye(p: Vec2) -> Vec2 {
     let x = (p.x.abs() - EYE.x) / WIDE;
-    vec2(x, (p.y - EYE.y - TILT * x) / HIGH)
+    vec2(x, (p.y - EYE.y - who().tilt * x) / HIGH)
 }
 
 /// A place on the eye, `out` in front of the skin. Beyond the outer corner it leaves the round of the face.
@@ -648,7 +674,6 @@ fn stroke(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> (f32, f32) {
     best
 }
 
-pub const SKIN: u32 = 0xffe2d0;
 pub const FACE_LOW: Vec2 = vec2(-0.85, -1.75);
 pub const FACE_HIGH: Vec2 = vec2(0.85, 0.75);
 
@@ -657,9 +682,11 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     let q = to_eye(p);
     let m = vec2(p.x.abs(), p.y);
     let side = p.x.signum();
-    let mut c = rgb(SKIN);
+    let mut c = rgb(who().skin);
+    // All paint was mixed for Maren's skin. On other skin it changes in the same way.
+    let mine = rgb(who().skin) / rgb(0xffe2d0);
     let mut bias = 0.5;
-    let over = |c: &mut Vec3, color: u32, t: f32| *c = blend(*c, rgb(color), t);
+    let over = |c: &mut Vec3, color: u32, t: f32| *c = blend(*c, rgb(color) * mine, t);
     let pi = std::f32::consts::PI;
     // Soft colour, as an airbrush gives it: cheeks, the sides of the nose, and under the lower lip.
     let blush = ((m - vec2(0.42, -0.535)) / vec2(0.21, 0.105)).length();
@@ -719,10 +746,11 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     );
     let w = 0.0190 * step(-0.18, 0.18, t) * mix(1.0, 0.10, t.powf(1.6));
     let hair_line = 0.5 + 0.5 * (m.x * 520.0 - m.y * mix(700.0, 200.0, t)).sin();
-    over(&mut c, 0x7f95b8, 0.55 * step(0.010, 0.0, d - w));
-    over(
-        &mut c,
-        0x566a92,
+    let w = w * who().brow_wide;
+    c = blend(c, rgb(who().brow[0]), 0.55 * step(0.010, 0.0, d - w));
+    c = blend(
+        c,
+        rgb(who().brow[1]),
         step(0.0045, -0.0040, d - w + 0.0035 * hair_line),
     );
     // The nose: a small warm shade under the tip, nostrils, and light on the bridge and the tip.
@@ -780,11 +808,44 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
         );
     }
     // A small mole under her right eye: her mark.
-    if side < 0.0 {
+    if side < 0.0 && who().name == "keeper" {
         over(
             &mut c,
             0x6b3c3c,
             step(0.0105, 0.0085, m.distance(vec2(0.442, -0.474))),
+        );
+    }
+    // Berit: freckles, and a scar through her left brow.
+    if who().name == "berit" {
+        for i in 0..26 {
+            let k = |j: f32| random(vec3(i as f32 * 1.9, j, 21.0));
+            let at = vec2(0.10 + 0.42 * k(1.0), -0.44 - 0.13 * k(2.0));
+            over(
+                &mut c,
+                0xa8624a,
+                0.55 * step(0.0085, 0.0045, m.distance(at + 0.01 * side)),
+            );
+        }
+        let (d, _) = stroke(
+            p,
+            vec2(0.415, 0.075),
+            vec2(0.400, 0.010),
+            vec2(0.425, -0.065),
+        );
+        over(&mut c, 0xfff0e6, step(0.010, 0.006, d));
+    }
+    // Ione: a thin violet mark under each eye.
+    if who().name == "ione" {
+        let (d, t) = stroke(
+            m,
+            vec2(0.400, -0.475),
+            vec2(0.440, -0.465),
+            vec2(0.480, -0.430),
+        );
+        c = blend(
+            c,
+            rgb(0x8f5be0),
+            0.9 * step(0.0030, 0.0, d - 0.007 * (t * pi).sin()),
         );
     }
     if hair(p) {
@@ -984,7 +1045,7 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
     let (mut front, mut behind) = (skin.clone(), skin.clone());
     front.faces.retain(|f| !back(f));
     behind.faces.retain(back);
-    let plain = page.tile(8, 8, |_, _| (rgb(SKIN), 0.5));
+    let plain = page.tile(8, 8, |_, _| (rgb(who().skin), 0.5));
     behind.uvs.fill(plain.at(0.5, 0.5));
     let mut all = vec![front, behind];
     all.extend(mouth_parts(page));

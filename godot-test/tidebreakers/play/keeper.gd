@@ -1,6 +1,18 @@
 class_name Keeper
 extends Node3D
-# Maren: aims, shoots, ducks and breathes. Everything follows from where she looks.
+# One of the three keepers: aims, shoots, ducks and breathes. Everything follows from where she looks.
+
+# What makes each of them different in play. `iris` is above, below, light threads, ring and rim.
+const PEOPLE := {
+	"keeper": {"name": "MAREN", "role": "Lamp rifle", "weapon": "rifle", "muzzle": Vector3(0, 0.052, 0.80), "size": 1.0,
+		"color": Color(1.0, 0.58, 0.12), "rest": 0.17, "power": 1.0, "kick": 1.0, "magazine": 30},
+	"berit": {"name": "BERIT", "role": "Harpoon mortar", "weapon": "mortar", "muzzle": Vector3(0, 0.090, 0.68), "size": 1.065,
+		"color": Color(0.20, 0.78, 0.60), "rest": 1.05, "power": 7.0, "kick": 2.0, "magazine": 6,
+		"iris": [Vector3(0.010, 0.11, 0.075), Vector3(0.05, 0.52, 0.34), Vector3(0.42, 0.95, 0.60), Vector3(0.40, 0.26, 0.05), Vector3(0.006, 0.05, 0.05)]},
+	"ione": {"name": "IONE", "role": "Arc lance", "weapon": "lance", "muzzle": Vector3(0, 0.055, 0.90), "size": 0.975,
+		"color": Color(0.72, 0.46, 1.0), "rest": 0.62, "power": 2.6, "kick": 0.7, "magazine": 12,
+		"iris": [Vector3(0.060, 0.015, 0.20), Vector3(0.36, 0.14, 0.95), Vector3(0.80, 0.55, 1.0), Vector3(0.90, 0.20, 0.55), Vector3(0.035, 0.008, 0.10)]},
+}
 
 const WRIST := Vector3(0.400, 0.970, 0.008)
 const SHOULDER := Vector3(0.122, 1.392, -0.022)
@@ -8,6 +20,9 @@ const ELBOW := Vector3(0.272, 1.170, -0.032)
 const TRIGGER := {"index": [0.55, 0.80, 0.45]} # The first finger only lies on the trigger.
 const ANKLE := Vector3(0.090, 0.092, -0.022)
 
+var who := "keeper"
+var about: Dictionary
+var eyes: Array[ShaderMaterial] = [] # Her own eyes and lashes.
 var rig: Rig
 var face: MeshInstance3D # It has the expressions of FACES in the sculpt program.
 var mood := {"open": 0.0, "smile": 0.0, "strain": 0.0, "lift": 0.0}
@@ -29,25 +44,39 @@ var gaze := Vector3.ZERO # Where the head looks now. The eyes are quicker than t
 
 
 func _ready() -> void:
-	var model := Looks.model("res://models/keeper.glb")
+	about = PEOPLE[who]
+	scale = Vector3.ONE * float(about.size)
+	var model := Looks.model("res://models/%s.glb" % who)
 	add_child(model)
 	rig = Rig.new(model)
 	face = model.find_child("face", true, false)
-	rifle = Looks.model("res://models/rifle.glb")
+	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
+		for i in node.mesh.get_surface_count():
+			var look: ShaderMaterial = node.mesh.surface_get_material(i)
+			var file := look.shader.resource_path.get_file()
+			if file in ["eye.gdshader", "lash.gdshader"] and look not in eyes:
+				eyes.append(look)
+				if file == "eye.gdshader" and about.has("iris"):
+					for k in 5:
+						look.set_shader_parameter("iris_" + ["up", "low", "light", "ring", "rim"][k], about.iris[k])
+	rifle = Looks.model("res://models/%s.glb" % about.weapon)
 	add_child(rifle)
 	closer = Grip.new(rifle, WRIST - ELBOW)
 	var braid: Array[String] = ["braid_0", "braid_1", "braid_2", "braid_3", "braid_4"]
-	rig.add_chain(braid, Vector3(0.016, 1.06, -0.232), 5.0, 5.0, 0.42)
+	var last: Vector3 = rig.rest[rig.ids["braid_4"]].origin
+	rig.add_chain(braid, last + (last - rig.rest[rig.ids["braid_3"]].origin) * 0.9, 5.0, 5.0, 0.42)
 	for i in 7:
 		var bones: Array[String] = ["skirt_%d" % i, "skirt_mid_%d" % i, "skirt_low_%d" % i]
 		var a: Vector3 = rig.rest[rig.ids[bones[1]]].origin
 		var b: Vector3 = rig.rest[rig.ids[bones[2]]].origin
 		rig.add_chain(bones, b + (b - a), 7.5, 9.0, 0.75)
-	flash.light_color = Color(1.0, 0.72, 0.35)
+	flash.light_color = Color(1.0, 0.72, 0.35) if who != "ione" else Color(0.75, 0.55, 1.0)
 	flash.omni_range = 7.0
 	flash.light_energy = 0.0
 	rifle.add_child(flash)
-	flash.position = Vector3(0, 0.05, 0.86)
+	flash.position = about.muzzle + Vector3(0, 0, 0.06)
+	if who != "keeper":
+		return
 	var lamp := OmniLight3D.new() # The lantern on her hip lights her coat and the stones.
 	lamp.light_color = Color(1.0, 0.62, 0.25)
 	lamp.light_energy = 0.22
@@ -57,17 +86,17 @@ func _ready() -> void:
 
 
 func muzzle() -> Vector3:
-	return rifle.global_transform * Vector3(0, 0.052, 0.80)
+	return rifle.global_transform * about.muzzle
 
 
 func shoot() -> void:
-	kick = 1.0
+	kick = about.kick
 	flash.light_energy = 7.0
 
 
 func _physics_process(delta: float) -> void:
 	clock += delta
-	kick = maxf(kick - delta * 6.5, 0.0)
+	kick = maxf(kick - delta * (6.5 if about.kick <= 1.0 else 4.0), 0.0)
 	flash.light_energy = maxf(flash.light_energy - delta * 70.0, 0.0)
 	duck = move_toward(duck, 1.0 if ducking else 0.0, delta * 3.8)
 	pose(delta)
@@ -96,8 +125,12 @@ func _live(delta: float) -> void:
 		if face:
 			face.set("blend_shapes/" + name, mood[name])
 	shut = maxf(shut, 0.10 * minf(mood.strain, 1.0) + 0.10 * mood.smile)
-	Looks.tell("eye", "shut", shut)
-	Looks.tell("lash", "shut", shut)
+	_tell("shut", shut)
+
+
+func _tell(key: String, value: Variant) -> void:
+	for look in eyes:
+		look.set_shader_parameter(key, value)
 
 
 func pose(delta: float) -> void:
@@ -149,7 +182,7 @@ func pose(delta: float) -> void:
 	gaze = look if gaze == Vector3.ZERO else gaze.slerp(look, 1.0 - exp(-7.0 * delta)).normalized()
 	var face := Basis.looking_at(-gaze, Vector3.UP)
 	var ahead := face.inverse() * look
-	Looks.tell("eye", "ahead", Vector2(clampf(ahead.x * 0.16, -0.05, 0.05), clampf(ahead.y * 0.12, -0.03, 0.03)))
+	_tell("ahead", Vector2(clampf(ahead.x * 0.16, -0.05, 0.05), clampf(ahead.y * 0.12, -0.03, 0.03)))
 	var tilt := 0.13 * ready_to_shoot * (0.0 if head_to != Vector3.INF else 1.0)
 	var neck := rig.at("neck")
 	rig.place("neck", Transform3D(neck.basis.slerp(face, 0.45).orthonormalized(), neck.origin))

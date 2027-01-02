@@ -8,6 +8,7 @@ use crate::draw::*;
 use crate::dress::{ELBOW, WRIST};
 use crate::model::*;
 use crate::shape::*;
+use crate::who::who;
 use glam::{Mat3, Vec3, vec2, vec3};
 use std::sync::LazyLock;
 
@@ -424,9 +425,17 @@ fn tied(mut mesh: Mesh, bones: &[Bone], side: &str) -> Mesh {
 
 /// Both hands, tied to their bones.
 pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
-    const SKIN: u32 = crate::face::SKIN;
     // One row of colours: skin, the blush on joints and fingertips.
-    let row = page.tile(64, 8, |u, _| (blend(rgb(SKIN), rgb(0xf6a894), u), 0.5));
+    let row = page.tile(64, 8, |u, _| {
+        (
+            blend(
+                rgb(who().skin),
+                rgb(0xf6a894) * rgb(who().skin) / rgb(0xffe2d0),
+                u,
+            ),
+            0.5,
+        )
+    });
     let (low, high) = (vec3(-0.072, -0.050, -0.052), vec3(0.182, 0.026, 0.074));
     let mut parts: Vec<Mesh> = Vec::new();
     let bare = |p: Vec3| both(flesh(p), -(near_edge(p) + 0.0050), 0.0006);
@@ -469,7 +478,7 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
         };
         let paint = move |p: Vec3, _: Vec3| {
             let a = (p - c).dot(way);
-            rgb(if a > 0.0056 { 0xfbe3d8 } else { 0xf5aea2 })
+            rgb(if a > 0.0056 { 0xfbe3d8 } else { 0xf5aea2 }) * rgb(who().skin) / rgb(0xffe2d0)
         };
         parts.push(
             skin("toon", &nail, c - 0.011, c + 0.011, 0.0005, &paint)
@@ -482,13 +491,13 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
     let cloth = page.tile(256, 256, |u, v| {
         let (s, up) = (mix(-0.016, 0.002, u), mix(-1.0, 1.0, v));
         let c = if s > -0.0040 {
-            0xf78f16
+            who().main
         } else if s > -0.0050 || (up + 0.25).abs() < 0.05 {
-            DEEP
+            who().deep
         } else if up < -0.25 {
             0x8a5430
         } else {
-            0x34446f
+            who().panel
         };
         (rgb(c), 0.5)
     });
@@ -540,7 +549,7 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
         };
         parts.push(
             skin("toon", &guard, a - 0.030, a + 0.045, 0.0009, &|_, _| {
-                rgb(CREAM)
+                rgb(who().pale)
             })
             .lighter(0.00004)
             .inked(page.white()),
@@ -555,7 +564,7 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
         )
     };
     parts.push(
-        skin("toon", &strap, low, high, 0.0011, &|_, _| rgb(0xf78f16))
+        skin("toon", &strap, low, high, 0.0011, &|_, _| rgb(who().main))
             .lighter(0.00004)
             .inked(page.white()),
     );
@@ -573,6 +582,3 @@ pub fn hands(page: &mut Page, bones: &[Bone]) -> Vec<Mesh> {
 fn bell(d: f32, w: f32) -> f32 {
     (-(d / w).powi(2)).exp()
 }
-
-const DEEP: u32 = 0x1a2242;
-const CREAM: u32 = 0xf6f1e6;
