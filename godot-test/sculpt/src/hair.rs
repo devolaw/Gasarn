@@ -494,7 +494,7 @@ pub fn worn(page: &Page) -> Vec<Mesh> {
         Hair::Long => {
             // Two lightning rods with a spark at each tip.
             for side in [1.0f32, -1.0] {
-                let a = world(lay(66.0 * side, 0.92, 0.08));
+                let a = world(lay(66.0 * side, 0.92, 0.165));
                 let way = vec3(0.34 * side, 0.50, -0.80).normalize();
                 let b = a + way * 0.095;
                 let rods = move |p: Vec3| {

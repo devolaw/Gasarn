@@ -19,6 +19,7 @@ var subtitle := ""
 var title_age := 9.0
 var banner := -1 # Whose name is shown large, or -1.
 var banner_age := 0.0
+var pop := 0.0 # The card of the new leader jumps up when the player changes.
 var faces: Array[Texture2D] = []
 var font := FontVariation.new()
 var clock := 0.0
@@ -69,6 +70,7 @@ func _process(delta: float) -> void:
 	clock += delta
 	title_age += delta
 	banner_age += delta
+	pop = maxf(pop - delta * 3.5, 0.0)
 	hit_time = maxf(hit_time - delta * 5.0, 0.0)
 	queue_redraw()
 
@@ -189,10 +191,10 @@ func _team() -> void:
 	for i in 3:
 		var led := i == squad.lead
 		var x := size.x / 2.0 - wide * 1.5 - 24 + i * (wide + 24)
-		var at := Vector2(x, y - (14 if led else 0))
+		var at := Vector2(x, y - ((14 + 26 * sin(pop * PI)) if led else 0.0))
 		var color: Color = squad.people[i].about.color
 		var alive: bool = squad.life[i] > 0.0
-		_slab(at, Vector2(wide, 96), DARK)
+		_slab(at, Vector2(wide, 96), DARK.lerp(Color(color, 0.95), pop) if led else DARK)
 		if led:
 			_slab(at + Vector2(-9, 0), Vector2(9, 96), color)
 			_slab(at + Vector2(-4, 96), Vector2(wide, 6), color)
@@ -222,7 +224,7 @@ func _titles() -> void:
 		var t := 1.0 - pow(1.0 - clampf(banner_age * 3.5, 0.0, 1.0), 3.0)
 		var out := clampf((1.6 - banner_age) * 6.0, 0.0, 1.0)
 		var color: Color = one.about.color
-		var at := Vector2(lerpf(-900.0, 110.0, t), size.y * 0.70)
+		var at := Vector2(lerpf(-900.0, 110.0, t), size.y * 0.77)
 		_slab(at + Vector2(-400, 0), Vector2(1120 * out, 150), Color(DARK, 0.88 * out))
 		_slab(at + Vector2(-400, 150), Vector2(1020 * out, 12), Color(color, out))
 		_text(at + Vector2(10, 92), one.about.name, 104, Color(color.lerp(Color.WHITE, 0.55), out))
@@ -230,7 +232,7 @@ func _titles() -> void:
 	if title_age < 2.4:
 		var t := 1.0 - pow(1.0 - clampf(title_age * 3.5, 0.0, 1.0), 3.0)
 		var out := clampf((2.4 - title_age) * 4.0, 0.0, 1.0)
-		var y := size.y * 0.25
+		var y := size.y * 0.09
 		_slab(Vector2(size.x / 2.0 - 460 * t, y), Vector2(900 * t, 104), Color(DARK, 0.8 * out))
 		_slab(Vector2(size.x / 2.0 - 480 * t, y + 104), Vector2(900 * t, 7), Color(RED, out))
 		_text(Vector2(size.x / 2.0, y + 62), title, 58, Color(PAPER, out * t), HORIZONTAL_ALIGNMENT_CENTER)

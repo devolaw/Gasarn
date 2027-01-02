@@ -3,6 +3,7 @@ extends Node3D
 #   Play it: the mouse aims, the left button shoots, Space or the right button ducks, 1 2 3 change who
 #   you lead, Q is the team attack, R starts again, and Esc quits.
 #   --bot=hold and --bot=duck play by themselves and say who won, to check that ducking matters.
+#     --seed=7 gives them another fight, and --hard=2.5 stronger machines.
 #   --speed plays the fixed scene as fast as the computer can, and says how many pictures per second.
 #   --film plays a fixed scene and quits. --still=<seconds>,... <folder> saves pictures of that scene.
 
@@ -15,7 +16,7 @@ const WAVES := [
 const SCENES := [[0.0, "faces"], [4.5, "arrive"], [7.0, "maren"], [11.4, "berit"], [16.2, "ione"], [20.6, "crab"], [22.6, "both"], [26.6, "team"], [31.4, "last"]]
 const END := 35.0
 # How much more the machines take and give in play than in the clip. Found with --bot.
-const HARD := 2.2
+const HARD := 2.8
 
 var squad := Squad.new()
 var effects := Effects.new()
@@ -36,6 +37,7 @@ var clock := 0.0
 var bolt := 0.0
 var balls: Array[Dictionary] = [] # Shells and bolts on their way to the keepers.
 var wave := -1
+var hard := HARD
 var rest := 2.0 # Seconds until the next wave.
 var over := false
 var stand := Vector3.ZERO # Where the camera stands. It glides when the player changes the leader.
@@ -63,6 +65,11 @@ func _ready() -> void:
 	effects.eye = camera
 	add_child(effects)
 	squad.effects = effects
+	for arg in OS.get_cmdline_user_args(): # Another seed gives the bots another fight.
+		if arg.begins_with("--seed="):
+			effects.rng.seed = int(arg.trim_prefix("--seed="))
+		if arg.begins_with("--hard="):
+			hard = float(arg.trim_prefix("--hard="))
 	squad.foes = foes
 	add_child(squad)
 	Looks.set_air(Color(0.66, 0.72, 0.92), 0.92)
@@ -83,12 +90,15 @@ func _ready() -> void:
 	hud.effects = effects
 	hud.camera = camera
 	screen.add_child(hud)
+	for one in squad.people:
+		one.settle()
 	stand = squad.leader().position
-	squad.swapped.connect(func() -> void: hud.name_of(squad.lead))
+	squad.swapped.connect(func() -> void: hud.pop = 1.0)
 	if not film or OS.get_cmdline_user_args().has("--speed"):
 		_go_fast()
 	if not film:
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+		Input.warp_mouse(get_viewport().get_visible_rect().size / 2.0)
 	await get_tree().create_timer(0.3).timeout
 	hud.take_faces()
 
@@ -299,7 +309,7 @@ func bring(kinds: Array) -> void:
 				foe.position = Vector3(-0.5, 0, 17.0)
 				foe.rotation.y = PI
 		foe.effects = effects
-		foe.hard = 1.0 if film else HARD
+		foe.hard = 1.0 if film else hard
 		foe.fired.connect(_fired)
 		foe.fell.connect(_fell)
 		add_child(foe)
@@ -404,7 +414,7 @@ func _play(delta: float) -> void:
 		_bot(delta)
 		return
 	var size := get_viewport().get_visible_rect().size
-	hud.mark = get_viewport().get_mouse_position()
+	hud.mark = get_viewport().get_mouse_position().clamp(Vector2.ZERO, size)
 	var one := squad.leader()
 	var from := camera.project_ray_origin(hud.mark)
 	var way := camera.project_ray_normal(hud.mark)
@@ -467,7 +477,7 @@ func _strike_camera() -> void:
 		_camera(Vector3(x + 0.55, 1.42, 1.72), Vector3(x - 0.1, 1.44, 0.0), 42.0)
 	else:
 		face_light.light_energy = 0.0
-		_camera(Vector3(-0.2, 2.25 + (t - 1.75) * 0.10, -4.1 + (t - 1.75) * 0.25), Vector3(0.0, 1.55, 8.0), 50.0)
+		_camera(Vector3(-1.15, 2.25 + (t - 1.75) * 0.10, -4.0 + (t - 1.75) * 0.25), Vector3(0.1, 1.75, 8.0), 52.0)
 
 
 # The program leads the team here, but each shot and hit is real.
@@ -482,7 +492,7 @@ func _play_scene(delta: float) -> void:
 	var fight := name in ["maren", "berit", "ione", "both"]
 	face_light.light_energy = 0.45 if name in ["faces", "last"] else 0.0
 	hud.show_fight = 1.0 if fight else 0.0
-	if name not in ["faces", "arrive"]:
+	if name not in ["faces", "arrive", "last"] and not (name == "crab" and t < 1.6):
 		squad.think(delta, true)
 	match name:
 		"faces":
@@ -498,6 +508,8 @@ func _play_scene(delta: float) -> void:
 				one.aim = Vector3(one.position.x * 0.5 + 1.0, 1.9, 10)
 				one.ready_to_shoot = smoothstep(0.15, 0.75, k) if one == squad.people[who] else 1.0
 				one.head_to = Vector3(one.position.x + 1.4, 1.75, 9) if k < 0.8 else Vector3.INF
+				one.blink = 9.0 # A first picture with shut eyes is a pity.
+				one.was_to = one.head_to
 			var at := squad.people[who].position
 			var big: float = squad.people[who].about.size
 			var turn := lerpf(0.72, 0.48, k / 1.5)
@@ -518,7 +530,10 @@ func _play_scene(delta: float) -> void:
 			if _once("lead " + name, start):
 				squad.swap({"maren": 1, "berit": 0, "ione": 2, "both": 1}[name])
 			if name == "berit" and _once("more", start + 0.1):
-				bring(["shellback"])
+				bring(["shellback", "shellback"])
+				for foe in foes:
+					if foe is Shellback:
+						foe.position.z = minf(foe.position.z, foe.goal.z + 5.0)
 			if name == "ione" and _once("gulls", start + 0.1):
 				bring(["gull", "gull", "gull", "gull"])
 				for foe in foes:
@@ -542,15 +557,32 @@ func _play_scene(delta: float) -> void:
 				squad.team_attack()
 			if squad.strike >= 0.0:
 				_strike_camera()
-			if _once("finish", start + 3.6): # The clip has to end, so what is left falls now.
+			if t < 3.9: # It has to stand until the last ray hits.
+				for foe in foes:
+					foe.life = maxf(foe.life, 20.0)
+			if _once("finish", start + 4.0): # The clip has to end, so what is left falls now.
 				for foe in foes:
 					foe.take(999.0, "body", foe.middle())
 		"last":
+			# They turn their backs on the burning street and come together for the last picture.
+			var eye := Vector3(0.25 - t * 0.10, 1.38, -4.15 + t * 0.10)
+			if _once("turn", start):
+				for i in 3:
+					var one := squad.people[i]
+					squad.life[i] = 0.0 # Nobody thinks about shooting any more.
+					one.position = [Vector3(1.0, 0, -0.45), Vector3(0, 0, -0.75), Vector3(-1.0, 0, -0.45)][i]
+					one.rotation.y = PI + [0.22, 0.0, -0.22][i]
+					one.ready_to_shoot = 0.0
+					one.ducking = false
+					one.head_to = eye
+					one.show_near(true)
+					one.settle()
 			for one in squad.people:
-				one.ready_to_shoot = 1.0 - smoothstep(0.1, 0.9, t)
-				one.head_to = Vector3(-0.5, 1.5, 6.0)
 				one.ducking = false
-			_camera(Vector3(0.9 - t * 0.20, 1.62, 3.9), Vector3(0.05, 1.27, 0.0), 42.0)
+				one.head_to = eye
+			if _once("name", start + 1.1):
+				hud.say("TIDEBREAKERS", "Three keepers. One wall.")
+			_camera(eye, Vector3(0, 1.16, 0.0), 38.0)
 
 
 func _camera(at: Vector3, to: Vector3, lens: float) -> void:

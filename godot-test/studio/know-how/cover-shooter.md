@@ -43,5 +43,10 @@
 - **The camera stands high and behind,** so that the fighter is in the lower left and never covers the target.
 - **Light versions:** only the fighter whom the player leads needs all triangles. The two beside her use a model
   with a third of them, and nobody sees it. Example: `sculpt` makes `berit.glb` and `berit_far.glb`.
-- **Balance with two bots** (`--bot=hold` and `--bot=duck`). Example: with machines 1.8 times as strong both
-  bots won, so ducking did not matter. At 2.2 the one that never ducks loses in wave 3, and the other one wins.
+- **Balance with two bots** (`--bot=hold` and `--bot=duck`), and with at least 4 seeds each. Example: one fight
+  said that strength 2.2 was right. Four seeds showed that the bot that never ducks still wins at 2.4 in one of
+  them. At 2.8 it lost all four, and the bot that ducks won all four.
+- **No sign over the fighter.** When the player changes to another one, only her card below jumps up.
+- **Small hits on one place become one number** that grows. Ten numbers on top of each other tell nothing.
+- **The last picture is the one people share.** All three turn to the camera in full view, with the burning
+  street behind them.

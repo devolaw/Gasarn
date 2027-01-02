@@ -91,7 +91,7 @@ func _die(delta: float) -> void:
 		effects.blast(middle() + effects.any() * 0.8, 0.45)
 	if fall > 2.0 and not gone:
 		gone = true
-		effects.flash = 0.5
+		effects.flash = 0.15
 		effects.blast(middle(), 2.3)
 		effects.pieces(middle(), 40, 0.34, [Color(0.10, 0.30, 0.34), Color(0.62, 0.40, 0.16), Color(0.45, 0.15, 0.10), Color(0.12, 0.14, 0.20)])
 

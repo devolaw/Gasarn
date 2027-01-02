@@ -3,7 +3,7 @@ extends Node3D
 # Everything short and bright: sparks, smoke, rings, stars, flying pieces, lightning and flashes of light.
 # Nothing here changes the game. Others say what happened, and this shows it.
 
-const KINDS := {"spark": 700, "smoke": 170, "ring": 24, "star": 24, "chunk": 90}
+const KINDS := {"spark": 700, "smoke": 170, "ring": 24, "star": 24, "ray": 6, "chunk": 90}
 
 var eye: Camera3D
 var rng := RandomNumberGenerator.new()
@@ -54,8 +54,14 @@ func any() -> Vector3:
 	return Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.6
 
 
+# Many small hits on one place become one number that grows, or nobody could read them.
 func number(at: Vector3, much: float, weak: bool) -> void:
-	numbers.append({"at": at + any() * 0.25, "much": int(much * 97.0 + rng.randi_range(0, 23)), "weak": weak, "age": 0.0})
+	for one in numbers:
+		if one.age < 0.35 and one.from.distance_to(at) < 0.9 and one.weak == weak:
+			one.much += int(much * 97.0 + rng.randi_range(0, 23))
+			one.age = minf(one.age, 0.10)
+			return
+	numbers.append({"at": at + any() * 0.25 + Vector3.UP * (0.45 if weak else 0.0), "from": at, "much": int(much * 97.0 + rng.randi_range(0, 23)), "weak": weak, "age": 0.0})
 	if numbers.size() > 24:
 		numbers.pop_front()
 
@@ -116,7 +122,8 @@ func blast(at: Vector3, big := 1.0, color := Color(1.0, 0.42, 0.10)) -> void:
 	shake = maxf(shake, minf(0.75 * big, 1.2) * clampf(1.4 - eye.global_position.distance_to(at) / 22.0, 0.3, 1.0))
 	light(at + Vector3.UP * 0.4, color, 6.0 * big)
 	var hot := Color(color.r * 3.6, color.g * 3.2, color.b * 2.6)
-	add("star", at, Vector3.ZERO, 0.17, 3.4 * big, hot)
+	var near := clampf(eye.global_position.distance_to(at) / 9.0, 0.3, 1.0) # Or it would cover the whole picture.
+	add("star", at, Vector3.ZERO, 0.13, 3.0 * big * near, hot)
 	add("ring", at, Vector3.ZERO, 0.38, 0.5 * big, hot, {"grow": 12.0 * big})
 	for i in int(58 * big):
 		add("spark", at, any() * 8.0 * sqrt(big) + Vector3.UP * 3.0, rng.randf_range(0.3, 1.1), rng.randf_range(0.015, 0.05), hot, {"fall": 11.0, "long": 7.0})
@@ -196,7 +203,8 @@ func move(delta: float) -> void:
 			color.a = 1.0 if bit.trail and left > 0.5 else left * 0.9
 			mesh.set_instance_color(n, color)
 			if bit.trail and bit.speed.length() > 1.5:
-				alive.append({"kind": "spark", "at": bit.at, "speed": any() * 0.3, "life": 0.28, "age": 0.0, "size": size * 1.5, "color": Color(2.6, 0.9, 0.2), "fall": 0.0, "long": 1.0, "grow": 0.0})
+				var step_long: float = bit.speed.length() * delta # As long as its way, so that the trail is one line.
+				alive.append({"kind": "spark", "at": bit.at, "speed": bit.speed * 0.01, "life": 0.22, "age": 0.0, "size": size * 1.1, "color": Color(2.0, 0.7, 0.16), "fall": 0.0, "long": maxf(3.2 * step_long / (size * 1.1), 1.01), "grow": 0.0})
 			continue
 		var to_eye: Vector3 = (eye_at - bit.at).normalized()
 		var up := Vector3.UP

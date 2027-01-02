@@ -12,6 +12,20 @@ pub enum Hair {
     Long,
 }
 
+/// How the finished face is pushed and pulled. All is 1 for Maren, and `longer` and `apart` are 0.
+/// Colours and hair alone don't make another person. The bones of the face do.
+pub struct Form {
+    pub cheek: f32,    // Width at the cheekbones,
+    pub jaw: f32,      // at the corner of the jaw,
+    pub chin: f32,     // and at the chin.
+    pub longer: f32,   // How much lower the chin is, in head units.
+    pub eye: [f32; 2], // Width and height of the eyes,
+    pub apart: f32,    // and how far they move to the sides.
+    pub nose: f32,
+    pub mouth: f32,
+    pub neck: f32,
+}
+
 pub struct Person {
     pub name: &'static str,
     // Colours of the clothes.
@@ -38,6 +52,7 @@ pub struct Person {
     pub lips: f32,
     pub lid: f32, // How far the eye is open.
     pub tilt: f32,
+    pub form: Form,
     // The body: metres that are added to the chest and shoulders, and to arms and legs.
     pub broad: f32,
     pub limb: f32,
@@ -73,6 +88,17 @@ const MAREN: Person = Person {
     lips: 1.0,
     lid: 1.0,
     tilt: 0.07,
+    form: Form {
+        cheek: 1.0,
+        jaw: 1.0,
+        chin: 1.0,
+        longer: 0.0,
+        eye: [1.0, 1.0],
+        apart: 0.0,
+        nose: 1.0,
+        mouth: 1.0,
+        neck: 1.0,
+    },
     broad: 0.0,
     limb: 0.0,
     number: "07",
@@ -106,7 +132,18 @@ const BERIT: Person = Person {
     nose: 1.12,
     lips: 1.25,
     lid: 0.88,
-    tilt: 0.045,
+    tilt: 0.02,
+    form: Form {
+        cheek: 1.05,
+        jaw: 1.13,
+        chin: 1.50,
+        longer: -0.01,
+        eye: [0.90, 0.88],
+        apart: 0.012,
+        nose: 1.32,
+        mouth: 1.30,
+        neck: 1.12,
+    },
     broad: 0.008,
     limb: 0.0045,
     number: "12",
@@ -140,7 +177,18 @@ const IONE: Person = Person {
     nose: 0.95,
     lips: 0.95,
     lid: 0.92,
-    tilt: 0.115,
+    tilt: 0.14,
+    form: Form {
+        cheek: 0.96,
+        jaw: 0.90,
+        chin: 0.84,
+        longer: 0.075,
+        eye: [1.10, 0.86],
+        apart: 0.0,
+        nose: 0.86,
+        mouth: 0.84,
+        neck: 0.95,
+    },
     broad: -0.002,
     limb: -0.0008,
     number: "31",

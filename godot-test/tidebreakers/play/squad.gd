@@ -286,18 +286,20 @@ func _strike(delta: float) -> void:
 			people[0].shoot()
 			effects.muzzle(people[0].muzzle(), Vector3.BACK, Color(1.0, 0.62, 0.25), 1.6)
 			shots.append({"from": people[0].muzzle(), "to": spot, "age": 0.0, "long": 0.16, "who": 0, "power": 14.0})
-	if strike > 2.95 and strike < 3.55:
+	if strike > 2.95 and strike < 3.95:
 		var start := people[1].muzzle()
-		var end := (people[1].aim - start).normalized() * 26.0 + start
+		var end := (people[1].aim - start).normalized() * 30.0 + start
 		people[1].kick = 0.7
-		for thick: Array in [[0.9, Color(1.6, 0.55, 0.08)], [0.34, Color(4.0, 2.8, 1.4)]]:
-			effects.add("spark", start.lerp(end, 0.75), (end - start).normalized() * 0.01, 0.05, thick[0], thick[1], {"long": start.distance_to(end) / thick[0] * 1.5})
+		effects.add("star", start, Vector3.ZERO, 0.05, 0.9, Color(3.0, 1.7, 0.6))
+		effects.light(start, Color(1.0, 0.65, 0.25), 4.0)
+		for thick: Array in [[0.85 + 0.10 * sin(strike * 50.0), Color(2.2, 0.85, 0.15)]]:
+			effects.add("ray", (start + end) / 2.0, (end - start).normalized() * 0.01, 0.03, thick[0], thick[1], {"long": start.distance_to(end) / thick[0]})
 		effects.shake = maxf(effects.shake, 0.65)
 		if int(strike * 12.0) != int(was * 12.0):
 			for foe in alive:
-				_land({"foe": foe, "kind": "weak" if foe == alive[1 % alive.size()] else "body", "at": foe.middle()}, Vector3.BACK, 7.0, 1, Color(1.0, 0.55, 0.15))
-	if at.call(3.55):
-		effects.flash = maxf(effects.flash, 0.35)
+				_land({"foe": foe, "kind": "weak" if foe == alive[1 % alive.size()] else "body", "at": foe.middle()}, Vector3.BACK, 4.5, 1, Color(1.0, 0.55, 0.15))
+	if at.call(3.95):
+		effects.flash = maxf(effects.flash, 0.12)
 		struck.emit()
-	if strike > 4.0:
+	if strike > 4.5:
 		strike = -1.0

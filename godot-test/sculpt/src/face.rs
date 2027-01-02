@@ -315,7 +315,52 @@ pub fn head_shape(p: Vec3) -> f32 {
 /// lips would move and the teeth behind them would not.
 pub fn on_neck(p: Vec3) -> f32 {
     let q = (p - HEAD) / UNIT;
+    let q = q * 2.0 - form(q); // Where this place was before the face got its own form.
     step(0.03, 0.45, HEAD_TABLES.jaw.at(q.z) - q.y)
+}
+
+/// Gives the finished face its own bones: a broad jaw, a long chin, narrow eyes. Eyes, lashes and teeth go
+/// through the same push, so all of them still fit. In head units.
+fn form(q: Vec3) -> Vec3 {
+    let f = &who().form;
+    let mut p = q;
+    let near = |c: Vec2, r: f32| {
+        let side = vec2(c.x * q.x.signum(), c.y);
+        step(r, r * 0.35, vec2(q.x, q.y).distance(side)) * step(0.0, 0.35, q.z)
+    };
+    let pull = |p: &mut Vec3, c: Vec2, by: Vec2, k: f32| {
+        let c = vec2(c.x * q.x.signum(), c.y);
+        p.x += (q.x - c.x) * (by.x - 1.0) * k;
+        p.y += (q.y - c.y) * (by.y - 1.0) * k;
+    };
+    let eye = near(EYE, 0.46);
+    pull(&mut p, EYE, Vec2::from(f.eye), eye);
+    p.x += f.apart * q.x.signum() * eye;
+    pull(
+        &mut p,
+        vec2(0.0, -0.545),
+        Vec2::splat(f.nose),
+        near(vec2(0.0, -0.545), 0.17),
+    );
+    let lips = near(vec2(0.0, MOUTH), 0.24);
+    pull(
+        &mut p,
+        vec2(0.0, MOUTH),
+        vec2(f.mouth, mix(1.0, f.mouth, 0.5)),
+        lips,
+    );
+    // The outline: cheekbones, the corner of the jaw, and the chin.
+    let out = step(0.10, 0.40, q.x.abs());
+    let head = step(-1.35, -1.05, q.y) * step(-0.55, 0.05, q.z);
+    let cheek = bell(q.y, -0.35, 0.24) * (f.cheek - 1.0) * out;
+    let jaw = bell(q.y, -0.80, 0.22) * (f.jaw - 1.0) * out;
+    let chin = bell(q.y, -1.02, 0.11) * (f.chin - 1.0) * step(0.15, 0.5, q.z);
+    p.x *= 1.0 + (cheek + jaw + chin) * head;
+    p.y -= f.longer * step(-0.55, -0.95, q.y) * step(-1.5, -1.1, q.y) * step(-0.3, 0.4, q.z);
+    let neck = (f.neck - 1.0) * step(-0.95, -1.15, q.y) * step(-1.72, -1.45, q.y);
+    p.x *= 1.0 + neck;
+    p.z = mix(p.z, -0.2 + (p.z + 0.2) * (1.0 + neck), step(0.45, 0.2, q.z));
+    p
 }
 
 /// How far to the front the face is, at a place seen from the front.
@@ -1062,6 +1107,11 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
         }
         all.push(other);
         all.push(part);
+    }
+    for mesh in &mut all {
+        for p in &mut mesh.points {
+            *p = world(form((*p - HEAD) / UNIT));
+        }
     }
     all
 }

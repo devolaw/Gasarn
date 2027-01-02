@@ -124,9 +124,12 @@ and holds her weapon at once.
 3. Change the outline and not only the colours: height, build, hair, clothes, weapon. Fill her in black
    beside the others. You must still know who is who. Example: Maren has a tail of hair and a long coat,
    Berit is broad with short hair and bare arms, and Ione is slim with long hair and a wide collar.
-4. Make her weapon with the grip and the fore end in the same places as the others. Then the same hands fit.
-5. Add her to `PEOPLE` in `play/keeper.gd`: weapon, eye colours, size, speed and power of her shots.
-6. Do the whole check above for her too.
+4. Give her other bones in the face with `Form`: cheek, jaw, chin, length, eyes, nose and mouth. Other hair and
+   colours on the same face look like one person in three costumes. Example: Berit has a broad jaw and a wide
+   nose, and Ione has a long, narrow face with slim eyes. Compare the faces in plain grey, where no colour helps.
+5. Make her weapon with the grip and the fore end in the same places as the others. Then the same hands fit.
+6. Add her to `PEOPLE` in `play/keeper.gd`: weapon, eye colours, size, speed and power of her shots.
+7. Do the whole check above for her too.
 
 Never copy a known character. Style her to be striking by outline, face, colour, pose and movement.
 
