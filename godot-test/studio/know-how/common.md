@@ -31,3 +31,21 @@ Starting points, not laws. Change them when play shows something better.
 - Keep rules apart from pictures, so that the game can be played by a script without a window.
 - Use a fixed time step and a stored random seed, so that the same input gives the same result.
 - Measure speed in the busiest scene, not in an empty one.
+
+## Sound and music from code only
+
+The program [tune](../../tune/src/main.rs) makes all sounds and the music from numbers, in about a second.
+
+- **Build a sound in layers:** a click, a deep push, a hiss, a ring of metal, and the echo of the place.
+  Example: a blast without its first click sounds far away.
+- **Make two or three versions** of a sound that comes often, and change its height a little each time.
+  Example: one rifle sound 6 times a second sounds like a sewing machine.
+- **Sounds with a clear note belong to the key of the music** and never change their height. Example: a hit on a
+  weak point is a high D over music in D minor.
+- **Each danger has its own sound,** so that the player can duck with closed eyes.
+- **Music in layers of the same length** that always run together. Example: strings before the fight, drums when
+  the machines come, and the tune when the boss is there.
+- **Loops:** make two rounds and keep the second one. Then the echo of the end is already in the beginning.
+- **Cut below 50 Hz and open the top.** Example: our first mix was mostly rumble that a laptop can't play.
+- **Put a limiter at the end** (top at -1 dB) and aim for about -14 LUFS in a clip, as video sites do.
+- Claude can't hear. Measure loudness and tone, and let a person listen before you call it done.

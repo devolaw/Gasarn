@@ -6,6 +6,7 @@ extends Node3D
 const KINDS := {"spark": 700, "smoke": 170, "ring": 24, "star": 24, "ray": 6, "chunk": 90}
 
 var eye: Camera3D
+var sounds := Sounds.new()
 var rng := RandomNumberGenerator.new()
 var shake := 0.0
 var flash := 0.0 # White over the whole picture, for the largest blasts.
@@ -17,6 +18,7 @@ var numbers: Array[Dictionary] = [] # How much each hit took. The display on the
 
 func _ready() -> void:
 	rng.seed = 5
+	add_child(sounds)
 	for kind: String in KINDS:
 		var mesh := MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -92,6 +94,7 @@ func tracer(from: Vector3, to: Vector3, color: Color, thick := 0.07) -> void:
 
 # What a shot does where it lands: on a weak point, on the body, on armour that stops it, or on the ground.
 func hit(at: Vector3, way: Vector3, kind: String, color := Color(1.0, 0.5, 0.15)) -> void:
+	sounds.play({"weak": "weak", "shield": "shield"}.get(kind, "shield"), at, 0.0 if kind in ["weak", "shield"] else -9.0)
 	var hot := Color(color.r * 3.4, color.g * 3.0, color.b * 2.6)
 	match kind:
 		"weak":
@@ -119,6 +122,8 @@ func hit(at: Vector3, way: Vector3, kind: String, color := Color(1.0, 0.5, 0.15)
 
 
 func blast(at: Vector3, big := 1.0, color := Color(1.0, 0.42, 0.10)) -> void:
+	sounds.play("burst" if big >= 1.4 else "blast", at, minf(linear_to_db(big), 1.0), clampf(1.25 - 0.25 * big, 0.85, 1.2))
+	sounds.dip = maxf(sounds.dip, big * 0.6)
 	shake = maxf(shake, minf(0.75 * big, 1.2) * clampf(1.4 - eye.global_position.distance_to(at) / 22.0, 0.3, 1.0))
 	light(at + Vector3.UP * 0.4, color, 6.0 * big)
 	var hot := Color(color.r * 3.6, color.g * 3.2, color.b * 2.6)
@@ -145,6 +150,7 @@ func _chunk(at: Vector3, speed: Vector3, size: float, color: Color, trail := fal
 
 # Lightning from a to b, with side branches. It is drawn again for some moments, so that it flickers.
 func lightning(a: Vector3, b: Vector3, color: Color, thick := 0.09, branch := true) -> void:
+	sounds.play("zap", b, 0.0 if branch else -6.0)
 	var hot := Color(color.r * 3.2, color.g * 3.2, color.b * 3.2)
 	for again in 3:
 		var last := a
@@ -162,6 +168,7 @@ func lightning(a: Vector3, b: Vector3, color: Color, thick := 0.09, branch := tr
 
 
 func move(delta: float) -> void:
+	sounds.move(delta)
 	shake = maxf(shake - delta * 2.2, 0.0)
 	flash = maxf(flash - delta * 2.6, 0.0)
 	for lamp in lamps:

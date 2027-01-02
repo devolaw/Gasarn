@@ -11,6 +11,7 @@ We test the Gasarn studio process on Godot before we build our own engine.
 | [trial/](trial/src/main.rs) | A Rust program that prepares a fair pair of runs |
 | [share/](share/src/main.rs) | A Rust program that makes a making-of video, which opens with the user's prompt and shows a first sketch grow into the finished game in one shot, and a demo video. Needs ffmpeg |
 | [sculpt/](sculpt/src/main.rs) | A Rust program that makes high quality 3D models from code only: a fighter in a drawn style, her rifle, a machine, a pier and a city |
+| [tune/](tune/src/main.rs) | Rust program that makes the sounds and the music of that game from numbers |
 | [tidebreakers/](tidebreakers/play/world.gd) | One fight made with those models, to check the quality before the full game. You can play it |
 | [check.sh](check.sh) | Shows that Godot can play and take a picture without a window |
 

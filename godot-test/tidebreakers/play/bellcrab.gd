@@ -116,6 +116,8 @@ func _physics_process(delta: float) -> void:
 			to[i] = home + (home - feet[i]) * 0.55
 		if moving[i] < 1.0:
 			moving[i] = minf(moving[i] + delta * 2.9, 1.0)
+			if moving[i] >= 1.0:
+				effects.sounds.play("stomp", feet[i])
 			var t := moving[i] * moving[i] * (3.0 - 2.0 * moving[i])
 			feet[i] = from[i].lerp(to[i], t) + Vector3.UP * sin(t * PI) * 0.34
 	rig.start()

@@ -22,6 +22,11 @@ if [[ $ready == no ]]; then
 	touch models/.gdignore # The game reads the models itself, so Godot must not import them.
 	cargo run --quiet --release --manifest-path ../sculpt/Cargo.toml -- models
 fi
+if [[ ! -f sounds/rain.wav || -n "$(find ../tune/src -name '*.rs' -newer sounds/rain.wav)" ]]; then
+	mkdir -p sounds
+	touch sounds/.gdignore
+	cargo run --quiet --release --manifest-path ../tune/Cargo.toml -- sounds
+fi
 # Godot must also hear about new scripts before it can use them.
 known=.godot/global_script_class_cache.cfg
 if [[ ! -f "$known" || -n "$(find play look -name '*.gd' -newer "$known")" ]]; then
@@ -32,7 +37,8 @@ if [[ "${1:-}" == "--film" ]]; then
 	frames="$(mktemp -d)"
 	trap 'rm -rf "$frames"' EXIT
 	"$godot" --path . --resolution 1920x1080 --audio-driver Dummy --fixed-fps 60 --write-movie "$frames/f.png" -- --film
-	ffmpeg -loglevel error -y -framerate 60 -i "$frames/f%08d.png" -c:v libx264 -crf 16 -preset slow -pix_fmt yuv420p "$out"
+	ffmpeg -loglevel error -y -framerate 60 -i "$frames/f%08d.png" -i "$frames/f.wav" -c:v libx264 -crf 16 -preset slow \
+		-pix_fmt yuv420p -c:a aac -b:a 192k -shortest "$out"
 	echo "$out"
 else
 	"$godot" --path . --resolution 1920x1080 -- "$@"

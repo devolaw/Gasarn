@@ -69,6 +69,7 @@ func _break(at: Vector3) -> void:
 	off = rig.at("shield")
 	off_speed = Vector3(effects.rng.randf_range(-1.5, 1.5), 5.5, 1.0)
 	effects.blast(middle(), 0.9, Color(0.5, 0.75, 1.0))
+	effects.sounds.play("tear", middle())
 	effects.pieces(at, 16, 0.20, [Color(0.12, 0.30, 0.36), Color(0.75, 0.70, 0.56), Color(0.40, 0.13, 0.09)])
 	hurt = 1.0
 	next = maxf(next, 2.2)

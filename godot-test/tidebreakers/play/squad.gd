@@ -91,10 +91,14 @@ func shoot(i: int, at: Vector3) -> void:
 	ammo[i] -= 1
 	if ammo[i] <= 0:
 		load_left[i] = RELOAD
+		if i == lead:
+			effects.sounds.play("reload")
 	var start := one.muzzle()
 	var way := (at - start).normalized()
 	var color: Color = one.about.color
 	var hit := seek(start, way)
+	if one.about.weapon != "lance": # Lightning brings its own sound.
+		effects.sounds.play(one.about.weapon, Vector3.INF if i == lead else start, 0.0 if i == lead else -3.0)
 	match one.about.weapon:
 		"rifle":
 			effects.muzzle(start, way, Color(1.0, 0.57, 0.2), 1.0 if i == lead else 0.6)
@@ -135,6 +139,8 @@ func _land(hit: Dictionary, way: Vector3, power: float, by: int, color: Color) -
 	var much: float = hit.foe.take(power, hit.kind, hit.at)
 	effects.number(hit.at, much, hit.kind == "weak")
 	if strike < 0.0:
+		if gauge < 1.0 and gauge + much * 0.0055 >= 1.0:
+			effects.sounds.play("ready")
 		gauge = minf(gauge + much * 0.0055, 1.0)
 	if by == lead:
 		combo += 1
@@ -161,6 +167,7 @@ func damage(i: int, much: float) -> void:
 		much *= 0.08
 	elif i == lead:
 		hurt = 1.0
+		effects.sounds.play("hurt")
 	life[i] = maxf(life[i] - much * (1.0 if i == lead else 0.5), 0.0)
 	people[i].flinch()
 	if life[i] <= 0.0 and i == lead:
@@ -179,6 +186,7 @@ func team_attack() -> bool:
 		return false
 	gauge = 0.0
 	strike = 0.0
+	effects.sounds.play("charge")
 	return true
 
 
@@ -284,6 +292,7 @@ func _strike(delta: float) -> void:
 			var foe: Foe = alive[k % alive.size()] if alive else null
 			var spot := foe.middle() if foe else middle + effects.any() * 3.0
 			people[0].shoot()
+			effects.sounds.play("mortar")
 			effects.muzzle(people[0].muzzle(), Vector3.BACK, Color(1.0, 0.62, 0.25), 1.6)
 			shots.append({"from": people[0].muzzle(), "to": spot, "age": 0.0, "long": 0.16, "who": 0, "power": 14.0})
 	if strike > 2.95 and strike < 3.95:
@@ -298,6 +307,8 @@ func _strike(delta: float) -> void:
 		if int(strike * 12.0) != int(was * 12.0):
 			for foe in alive:
 				_land({"foe": foe, "kind": "weak" if foe == alive[1 % alive.size()] else "body", "at": foe.middle()}, Vector3.BACK, 4.5, 1, Color(1.0, 0.55, 0.15))
+	if at.call(2.95):
+		effects.sounds.play("ray")
 	if at.call(3.95):
 		effects.flash = maxf(effects.flash, 0.12)
 		struck.emit()

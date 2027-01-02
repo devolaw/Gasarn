@@ -93,7 +93,9 @@ func _ready() -> void:
 	for one in squad.people:
 		one.settle()
 	stand = squad.leader().position
-	squad.swapped.connect(func() -> void: hud.pop = 1.0)
+	squad.swapped.connect(func() -> void:
+		hud.pop = 1.0
+		effects.sounds.play("swap"))
 	if not film or OS.get_cmdline_user_args().has("--speed"):
 		_go_fast()
 	if not film:
@@ -246,6 +248,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_play(delta)
 	_move_balls(delta)
+	_warnings()
 	_sweep()
 	_wet_feet()
 	effects.move(delta)
@@ -269,6 +272,21 @@ func _say_speed() -> void:
 	var slow := times.duplicate()
 	slow.sort()
 	print("%.0f pictures per second, and %.0f in the slowest hundredth" % [times.size() / sum, 1.0 / slow[int(slow.size() * 0.99)]])
+
+
+# A heavy shot says that it comes, so that ears alone are enough to duck. Calm music before the fight, drums in
+# it, and the tune when the Bellcrab is there.
+func _warnings() -> void:
+	var big := false
+	for foe in foes:
+		big = big or foe is Bellcrab
+		if foe is Gull:
+			continue
+		if foe.charge > 0.05 and not foe.warned:
+			effects.sounds.play("warn", foe.weak())
+		foe.warned = foe.charge > 0.05
+	var fight := not foes.is_empty() and foes.any(func(f: Foe) -> bool: return not f.dead)
+	effects.sounds.layers(1.0 if not fight else 0.55, 1.0 if fight else 0.0, 1.0 if big or squad.strike >= 0.0 or (film and clock > 31.0) else 0.0)
 
 
 func _wet_feet() -> void:
@@ -349,6 +367,7 @@ func _fired(foe: Foe, from: Vector3, kind: String) -> void:
 		effects.light(from, Color(1.0, 0.5, 0.15), 6.0)
 		for i in 8:
 			effects.add("smoke", from, (to - from).normalized() * effects.rng.randf_range(1, 5) + effects.any(), effects.rng.randf_range(0.5, 1.1), 0.25, Color(0.26, 0.24, 0.24, 0.5), {"grow": 1.1})
+	effects.sounds.play("mortar" if shell else "bolt", from, -2.0 if shell else 0.0)
 	effects.muzzle(from, (to - from).normalized(), Color(1.0, 0.45, 0.15), 1.5 if shell else 0.5)
 	balls.append({"from": from, "to": to, "age": 0.0, "long": from.distance_to(to) / (9.5 if shell else 17.0), "shell": shell, "who": at, "hard": foe.hard})
 	if shell and at != squad.lead or film:
@@ -442,6 +461,7 @@ func _waves(delta: float) -> void:
 	if squad.lost():
 		over = true
 		hud.ending = "THE WALL HAS FALLEN"
+		effects.sounds.play("lost")
 	if foes.is_empty() and balls.is_empty():
 		rest -= delta
 		if rest <= 0.0:
@@ -450,6 +470,7 @@ func _waves(delta: float) -> void:
 			if wave >= WAVES.size():
 				over = true
 				hud.ending = "THE WALL HOLDS"
+				effects.sounds.play("won")
 				for one in squad.people:
 					one.head_to = camera.global_position
 				return
@@ -581,6 +602,7 @@ func _play_scene(delta: float) -> void:
 				one.ducking = false
 				one.head_to = eye
 			if _once("name", start + 1.1):
+				effects.sounds.play("won")
 				hud.say("TIDEBREAKERS", "Three keepers. One wall.")
 			_camera(eye, Vector3(0, 1.16, 0.0), 38.0)
 

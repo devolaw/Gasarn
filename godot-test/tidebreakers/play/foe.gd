@@ -13,6 +13,7 @@ var gone := false # It may be removed now.
 var clock := 0.0
 var hurt := 0.0
 var charge := 0.0 # 0 to 1 while it gets ready to shoot. This is the warning to the player.
+var warned := false # Its warning was heard.
 var target := Vector3.ZERO
 var effects: Effects
 var hard := 1.0 # How much more it takes than in the clip.
