@@ -14,9 +14,9 @@ const WAVES := [
 ]
 # The fixed scene: when each part begins. The fights in it are real, only led by the program.
 const SCENES := [[0.0, "faces"], [4.5, "arrive"], [7.0, "maren"], [11.4, "berit"], [16.2, "ione"], [20.6, "crab"], [22.6, "both"], [26.6, "team"], [31.4, "last"]]
-const END := 35.0
+const END := 36.4
 # How much more the machines take and give in play than in the clip. Found with --bot.
-const HARD := 2.8
+const HARD := 3.2
 
 var squad := Squad.new()
 var effects := Effects.new()
@@ -286,6 +286,12 @@ func _warnings() -> void:
 			effects.sounds.play("warn", foe.weak())
 		foe.warned = foe.charge > 0.05
 	var fight := not foes.is_empty() and foes.any(func(f: Foe) -> bool: return not f.dead)
+	if film and clock < SCENES[1][0] + 1.5:
+		effects.sounds.layers(1.7, 0.0, 0.0) # The clip has to be heard from its first second.
+		return
+	if film and clock > 32.3: # Only the last chord is left.
+		effects.sounds.layers(0.35 if clock < 34.5 else 0.0, 0.0, 0.0)
+		return
 	effects.sounds.layers(1.0 if not fight else 0.55, 1.0 if fight else 0.0, 1.0 if big or squad.strike >= 0.0 or (film and clock > 31.0) else 0.0)
 
 
@@ -522,6 +528,8 @@ func _play_scene(delta: float) -> void:
 			var k := t - i * 1.5
 			if _once("face%d" % i, i * 1.5):
 				hud.name_of(who)
+				effects.sounds.play("swap", Vector3.INF, 3.0)
+				effects.sounds.play("stomp", Vector3.INF, 4.0)
 				squad.lead = who
 				for n in 3:
 					squad.people[n].show_near(n == who)
@@ -593,7 +601,9 @@ func _play_scene(delta: float) -> void:
 					squad.life[i] = 0.0 # Nobody thinks about shooting any more.
 					one.position = [Vector3(1.0, 0, -0.45), Vector3(0, 0, -0.75), Vector3(-1.0, 0, -0.45)][i]
 					one.rotation.y = PI + [0.22, 0.0, -0.22][i]
-					one.ready_to_shoot = 0.0
+					# Each stands in her own way: Berit with the mortar up, Maren calm, Ione with the lance to her side.
+					one.ready_to_shoot = [0.30, 0.0, 0.30][i]
+					one.aim = one.to_global([Vector3(11.0, 13.0, -1.0), Vector3(0, 1, 9), Vector3(9.0, -1.0, 2.0)][i])
 					one.ducking = false
 					one.head_to = eye
 					one.show_near(true)
@@ -604,6 +614,8 @@ func _play_scene(delta: float) -> void:
 			if _once("name", start + 1.1):
 				effects.sounds.play("won")
 				hud.say("TIDEBREAKERS", "Three keepers. One wall.")
+			if t > 1.2:
+				hud.title_age = minf(hud.title_age, 1.5) # It stays.
 			_camera(eye, Vector3(0, 1.16, 0.0), 38.0)
 
 

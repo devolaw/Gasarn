@@ -5,7 +5,7 @@ extends Node3D
 
 const LAYERS := ["calm", "drive", "lead"]
 # How loud each sound is, in decibels. Nothing here changes what happens in the game.
-const LOUD := {"rifle": -7.0, "zap": -6.0, "mortar": -2.0, "weak": -9.0, "shield": -10.0, "blast": -3.0, "burst": 0.0,
+const LOUD := {"rifle": -7.0, "zap": -6.0, "mortar": -2.0, "weak": -9.0, "shield": -10.0, "blast": -3.0, "burst": 4.0,
 	"tear": -2.0, "bolt": -9.0, "warn": -8.0, "stomp": -6.0, "swap": -6.0, "reload": -8.0, "ready": -5.0, "charge": -4.0,
 	"ray": -2.0, "hurt": -4.0, "won": -3.0, "lost": -3.0}
 
@@ -37,7 +37,7 @@ func _ready() -> void:
 	for i in 24:
 		var one := AudioStreamPlayer3D.new()
 		one.unit_size = 9.0
-		one.max_db = 2.0
+		one.max_db = 6.0
 		one.panning_strength = 0.8
 		one.attenuation_filter_cutoff_hz = 20500.0
 		add_child(one)
@@ -85,5 +85,5 @@ func move(delta: float) -> void:
 	dip = maxf(dip - delta * 1.4, 0.0)
 	for i in 3:
 		var now := db_to_linear(music[i].volume_db)
-		var goal: float = want[i] * (1.0 - 0.45 * minf(dip, 1.0)) * [0.42, 0.50, 0.36][i]
+		var goal: float = want[i] * (1.0 - 0.45 * minf(dip, 1.3)) * [0.42, 0.50, 0.36][i]
 		music[i].volume_db = linear_to_db(maxf(lerpf(now, goal, 1.0 - exp(-4.0 * delta)), 0.0001))

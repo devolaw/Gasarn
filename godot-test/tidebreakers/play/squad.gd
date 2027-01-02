@@ -299,7 +299,7 @@ func _strike(delta: float) -> void:
 		var start := people[1].muzzle()
 		var end := (people[1].aim - start).normalized() * 30.0 + start
 		people[1].kick = 0.7
-		effects.add("star", start, Vector3.ZERO, 0.05, 0.9, Color(3.0, 1.7, 0.6))
+		effects.add("star", start, Vector3.ZERO, 0.05, 0.45, Color(3.0, 1.7, 0.6))
 		effects.light(start, Color(1.0, 0.65, 0.25), 4.0)
 		for thick: Array in [[0.85 + 0.10 * sin(strike * 50.0), Color(2.2, 0.85, 0.15)]]:
 			effects.add("ray", (start + end) / 2.0, (end - start).normalized() * 0.01, 0.03, thick[0], thick[1], {"long": start.distance_to(end) / thick[0]})

@@ -287,7 +287,7 @@ pub fn lead() -> Sound {
         for (i, (from, long, n)) in TUNE.iter().enumerate() {
             let seconds = *long as f32 * BEAT / 4.0 * 1.04;
             let at = start + *from as f32 * BEAT / 4.0;
-            let voice = strings(note(*n), seconds, 800 + i as u32, 3600.0, 0.022);
+            let voice = strings(note(*n), seconds, 800 + i as u32, 2400.0, 0.022);
             s.add(at, -0.12, 0.34, &voice);
             let octave = strings(note(*n - 12), seconds, 900 + i as u32, 1800.0, 0.03);
             s.add(at, 0.15, 0.26, &octave);

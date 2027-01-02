@@ -7,10 +7,10 @@ const PEOPLE := {
 	"keeper": {"name": "MAREN", "role": "Lamp rifle", "weapon": "rifle", "muzzle": Vector3(0, 0.052, 0.80), "size": 1.0,
 		"color": Color(1.0, 0.58, 0.12), "rest": 0.17, "power": 1.0, "kick": 1.0, "magazine": 30, "smile": 1.0},
 	"berit": {"name": "BERIT", "role": "Harpoon mortar", "weapon": "mortar", "muzzle": Vector3(0, 0.090, 0.68), "size": 1.065,
-		"color": Color(0.20, 0.78, 0.60), "rest": 1.05, "power": 7.0, "kick": 2.0, "magazine": 6, "smile": 1.35,
+		"color": Color(0.20, 0.78, 0.60), "rest": 1.05, "power": 7.0, "kick": 2.0, "magazine": 6, "smile": 1.35, "grin": 0.40,
 		"iris": [Vector3(0.010, 0.11, 0.075), Vector3(0.05, 0.52, 0.34), Vector3(0.42, 0.95, 0.60), Vector3(0.40, 0.26, 0.05), Vector3(0.006, 0.05, 0.05)]},
 	"ione": {"name": "IONE", "role": "Arc lance", "weapon": "lance", "muzzle": Vector3(0, 0.055, 0.90), "size": 0.975,
-		"color": Color(0.72, 0.46, 1.0), "rest": 0.62, "power": 2.6, "kick": 0.7, "magazine": 12, "smile": 0.45,
+		"color": Color(0.72, 0.46, 1.0), "rest": 0.62, "power": 2.6, "kick": 0.7, "magazine": 12, "smile": 0.05,
 		"iris": [Vector3(0.060, 0.015, 0.20), Vector3(0.36, 0.14, 0.95), Vector3(0.80, 0.55, 1.0), Vector3(0.90, 0.20, 0.55), Vector3(0.035, 0.008, 0.10)]},
 }
 
@@ -107,7 +107,7 @@ func settle() -> void:
 	for i in 40:
 		pose(1.0 / 60.0)
 	blink = 9.0
-	next_blink = 1.9
+	next_blink = 1.9 + absf(position.x) * 0.5 - position.x * 0.3
 
 
 func flinch() -> void:
@@ -144,7 +144,7 @@ func _live(delta: float) -> void:
 	# when the work is done.
 	var calm := head_to != Vector3.INF
 	var wish := {
-		"open": clampf(kick * 0.55, 0.0, 0.55) if not calm else 0.0,
+		"open": clampf(kick * 0.55, 0.0, 0.55) if not calm else about.get("grin", 0.0),
 		"smile": 0.75 * about.smile if calm else 0.0,
 		"strain": 0.0 if calm else 0.45 * ready_to_shoot + 0.55 * kick + 0.5 * duck,
 		"lift": 0.25 if calm else 0.0,
