@@ -1,0 +1,22 @@
+cam 58 -6 1.42 34 -0.005 1.455 0.05 5
+hips y 0 z 2
+spine y 6 z -3
+chest y 8 z -4 x -6
+neck y 8
+index_1.l z -8
+index_2.l z -14
+index_3.l z -10
+middle_1.l z -18
+middle_2.l z -20
+middle_3.l z -14
+ring_1.l z -28
+ring_2.l z -26
+ring_3.l z -16
+little_1.l z -32
+little_2.l z -26
+little_3.l z -16
+aim upper_arm.r -0.5 -0.8 0.2
+head y 11 z 11 x 1
+aim upper_arm.l 0.45 -0.80 0.35
+aim forearm.l -0.25 0.60 0.75 -110
+aim hand.l -0.2 0.35 0.9

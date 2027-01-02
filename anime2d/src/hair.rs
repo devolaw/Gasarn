@@ -1,190 +1,178 @@
-//! Hair: every lock is one ribbon. The look works along and across the lock, so shine and
-//! shade break up in strands by themselves.
-use crate::paint::*;
+//! Long hair in the wind: big locks first, then smaller ones, then single strands.
+use crate::{art::*, paint::*, SPARK, SUN};
 
-pub struct Tones { pub deep: C, pub dark: C, pub mid: C, pub lit: C, pub shine: C, pub line: C, pub tip: C, pub tip_dark: C }
-pub fn tones() -> Tones {
-    Tones {
-        deep: hex(0x1c1a44), dark: hex(0x2d2b66), mid: hex(0x474a98), lit: hex(0x6f78cb), shine: hex(0xd4defd),
-        line: hex(0x15123a), tip: hex(0xa66cff), tip_dark: hex(0x6a3bd0),
+fn tone(k: f32) -> Tone {
+    let d = hex(0x15102b);
+    Tone { light: mix(hex(0x7d79bd), d, k), mid: mix(hex(0x544f92), d, k), dark: mix(hex(0x322c5e), d, k), shine: mix(hex(0xdfe2ff), d, k * 0.7), tip: mix(hex(0xa67af2), d, k * 0.5), ink: hex(0x17112c) }
+}
+const WARM: u32 = 0xfff0cf;
+
+fn rims(a: &mut Art, solid: &Mask, warm: f32, cool: f32) {
+    let m = a.l.alpha();
+    let edge = solid.or(&m);
+    for (to, w, c, k) in [((0.75, -0.66), 9.0, WARM, warm), ((-0.9, 0.1), 6.0, 0xd4ceff, cool)] {
+        let r = edge.not(&edge.moved(-to.0 * w, -to.1 * w)).blur(1.2).and(&m);
+        a.l.fill(&r, B::Normal, |p| {
+            let f = if c == WARM { smooth(760.0, 200.0, dist(p, SUN)) } else { smooth(600.0, 220.0, dist(p, SPARK)) };
+            al(hex(c), (k * f * (0.35 + 1.1 * noise(p.0 * 0.045, p.1 * 0.045, 33))).clamp(0.0, 1.0))
+        });
     }
 }
-
-/// The shape of a lock: how wide it is at the root, and how long the point is.
-pub fn lockw(w: f32, root: f32, sharp: f32) -> impl Fn(f32) -> f32 + Sync + Send {
-    move |t| w * lerp(root, 1.0, smooth(0.0, 0.42, t)) * (1.0 - t.powf(sharp)).max(0.0).powf(0.85)
+fn strands(a: &mut Art, v: &[&[P]], c: C) {
+    for (i, p) in v.iter().enumerate() { a.pen(p, 1.6 + 0.5 * (i % 3) as f32, c); }
 }
 
-#[derive(Clone, Copy)]
-pub struct Opt { pub seed: f32, pub shade: f32, pub ring: f32, pub tip: (f32, f32), pub line: f32, pub xf: Xf, pub bend: f32 }
-
-pub fn lock<'a>(line: Vec<P>, w: f32, root: f32, sharp: f32, o: Opt) -> Ribbon<'a> {
-    Ribbon { line, wide: Box::new(lockw(w, root, sharp)), look: Box::new(move |a| look(a, &o)) }
+/// The roots lie along a short parting, so that the locks do not all leave from one point.
+fn rooted(p: &[P], i: usize) -> Vec<P> {
+    let (to, mut v) = (p[1], p.to_vec());
+    let k = ((i * 7 % 5) as f32 - 2.0) * 3.0;
+    let side = if to.0 < p[0].0 { -1.0 } else { 1.0 };
+    v[0] = (p[0].0 + side * 10.0 + k, p[0].1 - 13.0 + k.abs() * 0.5 + (i % 3) as f32 * 5.0);
+    v
 }
-
-fn look(a: &At, o: &Opt) -> C {
-    let k = tones();
-    let along = a.t * a.len;
-    let sd = o.seed * 13.7;
-    // strands: fine across, slow along. Across is in page units, so all locks have equal strands.
-    let x = a.s * a.w;
-    let n1 = fbm(x * 0.085 + sd, along * 0.0045 + sd, 11, 2);
-    let n2 = fbm(x * 0.30 + sd * 1.7, along * 0.006 + sd, 23, 2);
-    let round = -a.s * 0.30 * o.bend - a.s * a.s * 0.16;
-    let light = 0.56 + round + (n1 - 0.5) * 0.85 + (n2 - 0.5) * 0.35 - o.shade;
-    let mut c = k.deep;
-    c = mix(c, k.dark, smooth(0.16, 0.26, light));
-    c = mix(c, k.mid, smooth(0.38, 0.47, light));
-    c = mix(c, k.lit, smooth(0.66, 0.80, light) * 0.85);
-    // the ring of shine around the head
-    let q = o.xf.inv(a.p);
-    if o.ring > 0.0 {
-        let base = -128.0 + 0.0026 * (q.0 - 5.0) * (q.0 - 5.0);
-        let v = q.1 - base + (n2 - 0.5) * 62.0 + (n1 - 0.5) * 34.0;
-        let gate = smooth(0.34, 0.5, n2 + (1.0 - a.s * a.s) * 0.12);
-        c = mix(c, k.lit, smooth(40.0, 20.0, v.abs()) * 0.75 * o.ring);
-        c = mix(c, k.shine, smooth(15.0, 8.0, (v + 3.0).abs()) * gate * 0.92 * o.ring);
-        let v2 = v - 34.0;
-        c = mix(c, mix(k.lit, k.shine, 0.3), smooth(5.0, 2.0, v2.abs()) * gate * 0.6 * o.ring * smooth(0.3, 0.5, light));
-    }
-    // soft long shine on free hair
-    let fl = fbm(along * 0.0075 + sd, sd, 31, 2);
-    let st = smooth(0.58, 0.70, n2) * smooth(0.50, 0.62, fl) * (1.0 - o.shade * 2.2).max(0.0);
-    c = mix(c, mix(k.lit, k.shine, 0.55), st * 0.75);
-    if o.tip.1 == 1.5 { c = mix(c, hex(0x9a78d6), smooth(0.58, 1.0, a.t) * 0.42 * smooth(0.25, 0.5, light)); }
-    // violet tips
-    let tp = smooth(o.tip.0, o.tip.1, a.t + (n2 - 0.5) * 0.16);
-    let tc = mix(k.tip_dark, k.tip, smooth(0.28, 0.62, light));
-    let tc = mix(tc, hex(0xe3ccff), smooth(0.72, 0.95, light) * 0.7);
-    c = mix(c, tc, tp * 0.92);
-    // thin lines inside
-    let ridge = smooth(0.022, 0.0, (n1 - 0.47).abs()) * 0.55;
-    let ln = mix(k.line, hex(0x3c1d86), tp);
-    c = mix(c, ln, ridge * o.line);
-    // ink at the edge, thicker on the shade side
-    let lw = (1.0 + 0.9 * noise(along * 0.02 + sd, sd, 41)) * if a.s * o.bend > 0.0 { 1.25 } else { 0.8 };
-    c = mix(c, ln, smooth(lw + 0.5, lw - 0.5, a.edge) * 0.9 * o.line);
-    c
-}
-
-/// A lock between a row of guide lines (u from 0 to 1).
-pub fn between(g: &[Vec<P>], u: f32) -> Vec<P> {
-    let f = u.clamp(0.0, 1.0) * (g.len() - 1) as f32;
-    let i = (f as usize).min(g.len() - 2);
-    let t = f - i as f32;
-    g[i].iter().zip(&g[i + 1]).map(|(a, b)| (lerp(a.0, b.0, t), lerp(a.1, b.1, t))).collect()
-}
-
-pub fn back(l: &mut Layer, xf: Xf) {
-    // head units for the roots, page units for the flow
-    let r = |x: f32, y: f32| xf.p((x, y));
-    let g: Vec<Vec<P>> = vec![
-        vec![r(-90.0, -150.0), r(-160.0, -50.0), (372.0, 720.0), (330.0, 940.0), (372.0, 1120.0), (300.0, 1290.0)],
-        vec![r(-70.0, -150.0), r(-140.0, -40.0), (420.0, 740.0), (400.0, 960.0), (430.0, 1180.0), (380.0, 1400.0)],
-        vec![r(0.0, -140.0), r(0.0, 0.0), (600.0, 760.0), (640.0, 960.0), (700.0, 1180.0), (660.0, 1420.0)],
-        vec![r(60.0, -150.0), r(125.0, -50.0), (765.0, 700.0), (830.0, 900.0), (960.0, 1090.0), (1010.0, 1330.0)],
-        vec![r(90.0, -150.0), r(165.0, -60.0), (830.0, 640.0), (930.0, 800.0), (1090.0, 920.0), (1180.0, 1120.0)],
-        vec![r(100.0, -150.0), r(178.0, -70.0), (850.0, 590.0), (960.0, 690.0), (1100.0, 730.0), (1215.0, 850.0)],
+/// What blows out behind her.
+pub fn back(page: &mut Art) {
+    let mut a = Art::new(page.l.s, 500);
+    let k = tone(0.42);
+    // the mass behind the neck
+    a.shape(&[(560.0, 420.0), (545.0, 600.0), (556.0, 760.0), (620.0, 800.0), (960.0, 860.0), (1040.0, 760.0), (1010.0, 600.0), (930.0, 420.0)], |p| mix(hex(0x1d1738), hex(0x352d60), smooth(820.0, 1000.0, p.0)));
+    let far: &[(&[P], f32)] = &[
+        (&[(860.0, 420.0), (950.0, 540.0), (1040.0, 610.0), (1130.0, 610.0), (1230.0, 545.0)], 58.0),
+        (&[(860.0, 520.0), (960.0, 680.0), (1050.0, 790.0), (1150.0, 830.0), (1260.0, 800.0)], 66.0),
+        (&[(870.0, 620.0), (980.0, 820.0), (1050.0, 970.0), (1130.0, 1080.0), (1250.0, 1130.0)], 70.0),
+        (&[(890.0, 720.0), (1000.0, 920.0), (1060.0, 1100.0), (1090.0, 1270.0), (1150.0, 1420.0)], 56.0),
     ];
-    let mut rn = Rng(71, 3);
-    let mut v = vec![];
-    for layer in 0..3 {
-        let n = [26, 24, 20][layer];
-        for i in 0..n {
-            let u = ((i as f32 + rn.r(0.1, 0.9)) / n as f32).clamp(0.0, 1.0);
-            let mut p = between(&g, u);
-            let k = rn.r(0.74, 1.02);
-            let (jx, jy) = (rn.r(-34.0, 34.0), rn.r(-30.0, 30.0));
-            let m = p.len();
-            for (j, q) in p.iter_mut().enumerate() {
-                let f = (j as f32 / (m - 1) as f32).powi(2);
-                q.0 += jx * f + 14.0 * f * ((j as f32) * 1.9 + jx).sin();
-                q.1 += jy * f;
-            }
-            let root = p[1];
-            for q in p.iter_mut().skip(2) { q.0 = lerp(root.0, q.0, k); q.1 = lerp(root.1, q.1, k); }
-            let o = Opt { seed: rn.r(0.0, 90.0), shade: [0.34, 0.20, 0.10][layer] + rn.r(-0.05, 0.05), ring: 0.0, tip: (0.56, 0.98), line: 0.85, xf, bend: 1.0 };
-            v.push(lock(sp(&p), rn.r(22.0, 40.0) * [1.5, 1.05, 0.8][layer], 0.8, 2.2, o));
+    let v: Vec<_> = far.iter().enumerate().map(|(i, (p, w))| lock(p, *w, k, 0.35, 0.45, i as f32 * 3.7)).collect();
+    a.l.ribbons(&v, None, B::Normal);
+    let k = tone(0.14);
+    let near: &[(&[P], f32)] = &[
+        (&[(850.0, 360.0), (950.0, 500.0), (1030.0, 620.0), (1100.0, 650.0), (1185.0, 620.0)], 30.0),
+        (&[(860.0, 400.0), (960.0, 580.0), (1030.0, 740.0), (1100.0, 860.0), (1215.0, 900.0)], 46.0),
+        (&[(870.0, 560.0), (985.0, 760.0), (1030.0, 900.0), (1060.0, 1050.0), (1140.0, 1190.0)], 42.0),
+        (&[(870.0, 430.0), (965.0, 620.0), (1060.0, 700.0), (1130.0, 690.0), (1180.0, 640.0)], 16.0),
+        (&[(880.0, 480.0), (990.0, 700.0), (1040.0, 850.0), (1130.0, 985.0), (1235.0, 1010.0)], 24.0),
+        (&[(880.0, 640.0), (1000.0, 840.0), (1045.0, 1000.0), (1050.0, 1160.0), (1095.0, 1330.0)], 22.0),
+        (&[(860.0, 380.0), (960.0, 500.0), (1060.0, 540.0), (1120.0, 490.0), (1150.0, 410.0)], 15.0),
+        (&[(900.0, 600.0), (1010.0, 780.0), (1100.0, 820.0), (1160.0, 770.0), (1200.0, 700.0)], 13.0),
+        (&[(900.0, 700.0), (1030.0, 930.0), (1120.0, 1150.0), (1200.0, 1230.0), (1260.0, 1240.0)], 15.0),
+    ];
+    let v: Vec<_> = near.iter().enumerate().map(|(i, (p, w))| lock(p, *w, k, 0.75, 0.40 + 0.05 * (i % 3) as f32, 20.0 + i as f32 * 5.1)).collect();
+    a.l.ribbons(&v, None, B::Normal);
+    let none = Mask::empty(a.l.s);
+    rims(&mut a, &none, 1.9, 0.0);
+    strands(&mut a, &[
+        &[(940.0, 560.0), (1040.0, 690.0), (1130.0, 740.0), (1200.0, 730.0)],
+        &[(930.0, 480.0), (1010.0, 520.0), (1080.0, 500.0), (1140.0, 420.0)],
+        &[(960.0, 760.0), (1040.0, 930.0), (1090.0, 1150.0), (1085.0, 1290.0)],
+        &[(980.0, 700.0), (1060.0, 850.0), (1150.0, 980.0), (1205.0, 990.0)],
+        &[(1000.0, 820.0), (1075.0, 1040.0), (1150.0, 1230.0), (1200.0, 1290.0)],
+    ], hex(0x2a2250));
+    page.l.over(&a.l);
+}
+
+/// Cap, sides, fringe and the gold hair sticks.
+pub fn front(page: &mut Art) {
+    let mut a = Art::new(page.l.s, 900);
+    let c: P = (748.0, 276.0); // where the hair grows from
+    // dark base, so that gaps between the locks are deep
+    a.shape(&[(680.0, 251.0), (748.0, 243.0), (818.0, 255.0), (876.0, 312.0), (912.0, 400.0), (930.0, 480.0), (928.0, 560.0), (900.0, 600.0), (846.0, 560.0), (836.0, 470.0), (800.0, 420.0), (700.0, 400.0), (610.0, 430.0), (575.0, 520.0), (560.0, 620.0), (530.0, 600.0), (508.0, 500.0), (520.0, 400.0), (560.0, 318.0), (622.0, 274.0)], |_| hex(0x2a2450));
+    let k = tone(0.0);
+    let d = tone(0.18);
+    // right side and back of the cap
+    let side: &[(&[P], f32, Tone, f32)] = &[
+        (&[c, (820.0, 268.0), (890.0, 334.0), (925.0, 440.0), (945.0, 560.0), (975.0, 690.0)], 34.0, d, 0.30),
+        (&[c, (800.0, 296.0), (862.0, 360.0), (900.0, 470.0), (915.0, 590.0), (935.0, 720.0)], 36.0, k, 0.33),
+        (&[c, (790.0, 306.0), (840.0, 375.0), (868.0, 480.0), (872.0, 600.0), (852.0, 740.0), (862.0, 840.0)], 40.0, k, 0.30),
+        (&[c, (775.0, 312.0), (816.0, 380.0), (834.0, 480.0), (838.0, 590.0), (822.0, 690.0), (790.0, 790.0)], 31.0, k, 0.33),
+    ];
+    let v: Vec<_> = side.iter().enumerate().map(|(i, (p, w, t, at))| lock(&rooted(p, i), *w, *t, 1.0, *at, 50.0 + i as f32 * 4.3)).collect();
+    a.l.ribbons(&v, None, B::Normal);
+    // left side
+    let side: &[(&[P], f32, Tone, f32)] = &[
+        (&[c, (650.0, 260.0), (560.0, 322.0), (520.0, 430.0), (512.0, 540.0), (535.0, 660.0), (560.0, 760.0), (600.0, 860.0)], 30.0, d, 0.30),
+        (&[c, (656.0, 274.0), (578.0, 344.0), (546.0, 440.0), (540.0, 550.0), (560.0, 660.0), (612.0, 760.0), (655.0, 905.0)], 31.0, k, 0.29),
+        (&[c, (666.0, 284.0), (602.0, 354.0), (574.0, 440.0), (568.0, 530.0), (580.0, 620.0), (606.0, 710.0)], 24.0, k, 0.36),
+    ];
+    let v: Vec<_> = side.iter().enumerate().map(|(i, (p, w, t, at))| lock(&rooted(p, i), *w, *t, 1.0, *at, 80.0 + i as f32 * 4.9)).collect();
+    a.l.ribbons(&v, None, B::Normal);
+    // fringe: from the crown, over the forehead. First a darker row, then the big pieces, then thin ones.
+    let under: &[(&[P], f32)] = &[
+        (&[c, (670.0, 306.0), (616.0, 370.0), (596.0, 440.0), (606.0, 512.0)], 24.0),
+        (&[c, (690.0, 312.0), (648.0, 372.0), (630.0, 440.0), (632.0, 506.0)], 24.0),
+        (&[c, (706.0, 316.0), (680.0, 380.0), (662.0, 440.0), (658.0, 512.0)], 22.0),
+        (&[c, (730.0, 318.0), (722.0, 380.0), (706.0, 430.0), (694.0, 486.0)], 24.0),
+        (&[c, (750.0, 316.0), (764.0, 375.0), (752.0, 430.0), (738.0, 480.0)], 24.0),
+        (&[c, (772.0, 314.0), (796.0, 375.0), (794.0, 430.0), (788.0, 500.0)], 24.0),
+        (&[c, (786.0, 312.0), (822.0, 375.0), (830.0, 440.0), (824.0, 520.0)], 22.0),
+    ];
+    let fr: &[(&[P], f32)] = &[
+        (&[c, (672.0, 292.0), (606.0, 366.0), (580.0, 450.0), (588.0, 556.0)], 28.0),
+        (&[c, (782.0, 312.0), (812.0, 375.0), (820.0, 450.0), (806.0, 548.0)], 30.0),
+        (&[c, (690.0, 298.0), (640.0, 368.0), (614.0, 445.0), (630.0, 540.0)], 36.0),
+        (&[c, (760.0, 314.0), (782.0, 378.0), (776.0, 440.0), (746.0, 502.0)], 37.0),
+        (&[c, (706.0, 314.0), (684.0, 380.0), (662.0, 460.0), (668.0, 580.0)], 30.0),
+        (&[c, (738.0, 318.0), (736.0, 380.0), (716.0, 440.0), (690.0, 506.0)], 27.0),
+        (&[c, (672.0, 310.0), (624.0, 380.0), (600.0, 460.0), (606.0, 530.0)], 9.0),
+        (&[c, (700.0, 316.0), (672.0, 390.0), (646.0, 470.0), (646.0, 552.0)], 10.0),
+        (&[c, (746.0, 318.0), (752.0, 385.0), (738.0, 450.0), (712.0, 520.0)], 10.0),
+        (&[c, (774.0, 314.0), (798.0, 380.0), (800.0, 450.0), (780.0, 520.0)], 10.0),
+    ];
+    let mut f = Art::new(a.l.s, 950);
+    let v: Vec<_> = under.iter().enumerate().map(|(i, (p, w))| lock(&rooted(p, i), *w, tone(0.35), 0.2, 0.46, 210.0 + i as f32 * 6.1)).collect();
+    f.l.ribbons(&v, None, B::Normal);
+    let v: Vec<_> = fr.iter().enumerate().map(|(i, (p, w))| lock(&rooted(p, i), *w, k, 0.95, 0.45, 110.0 + i as f32 * 6.1)).collect();
+    f.l.ribbons(&v, None, B::Normal);
+    // skin shows through the ends
+    let s = f.l.s;
+    let w = f.l.w;
+    for (y, r) in f.l.d.chunks_mut(w).enumerate() { for (x, q) in r.iter_mut().enumerate() {
+        let (px, py) = (x as f32 / s, y as f32 / s);
+        let t = 1.0 - 0.42 * smooth(440.0, 560.0, py + (px - 690.0) * 0.25);
+        for i in 0..4 { q[i] *= t; }
+    } }
+    a.l.over(&f.l);
+    // tiny locks that break the outline
+    let bits: &[(&[P], f32)] = &[
+        (&[(660.0, 272.0), (566.0, 290.0), (505.0, 350.0), (478.0, 410.0)], 6.0),
+        (&[(730.0, 268.0), (800.0, 250.0), (872.0, 270.0), (925.0, 315.0)], 6.0),
+        (&[(860.0, 340.0), (925.0, 380.0), (975.0, 460.0), (1040.0, 500.0)], 9.0),
+        (&[(528.0, 520.0), (502.0, 600.0), (506.0, 690.0), (540.0, 770.0)], 8.0),
+        (&[(826.0, 560.0), (806.0, 660.0), (770.0, 760.0), (705.0, 850.0)], 7.0),
+        (&[(566.0, 560.0), (600.0, 700.0), (668.0, 820.0), (690.0, 960.0)], 8.0),
+    ];
+    let v: Vec<_> = bits.iter().enumerate().map(|(i, (p, w))| lock(p, *w, k, 0.5, 0.4, 170.0 + i as f32 * 3.3)).collect();
+    a.l.ribbons(&v, None, B::Normal);
+    let face = a.l.poly(&[(560.0, 400.0), (800.0, 330.0), (860.0, 500.0), (880.0, 760.0), (900.0, 1000.0), (600.0, 1000.0), (600.0, 760.0), (560.0, 560.0)]);
+    rims(&mut a, &face, 2.2, 0.6);
+    sticks(&mut a);
+    strands(&mut a, &[
+        &[(700.0, 290.0), (600.0, 300.0), (540.0, 360.0), (500.0, 470.0), (470.0, 560.0)],
+        &[(760.0, 290.0), (850.0, 320.0), (935.0, 420.0), (1000.0, 470.0)],
+        &[(830.0, 500.0), (825.0, 640.0), (780.0, 770.0), (740.0, 900.0)],
+        &[(545.0, 600.0), (580.0, 740.0), (640.0, 860.0), (650.0, 980.0)],
+    ], hex(0x2a2250));
+    page.l.over(&a.l);
+}
+
+/// Two short gold lightning rods with glass balls, in a clasp.
+fn sticks(a: &mut Art) {
+    for (p, q, r) in [((846.0, 398.0), (985.0, 318.0), 10.5), ((852.0, 408.0), (1002.0, 384.0), 9.5)] {
+        let d = { let l = dist(p, q); ((q.0 - p.0) / l, (q.1 - p.1) / l) };
+        let n = (-d.1, d.0);
+        let metal = |a: &At| { let c = mix(hex(0xfff0b8), hex(0xcf8d3c), smooth(-0.5, 0.2, a.s)); mix(c, hex(0x5a3028), (smooth(1.3, 0.5, a.edge) + smooth(0.5, 0.8, a.s) * 0.7).min(1.0)) };
+        a.l.ribbons(&[Ribbon { line: vec![p, q], wide: Box::new(|t| lerp(5.5, 2.6, t)), look: Box::new(metal) }], None, B::Normal);
+        for (t, w) in [(84.0, 10.0), (94.0, 8.5), (103.0, 7.0)] {
+            let c = (p.0 + d.0 * t, p.1 + d.1 * t);
+            a.l.ribbons(&[Ribbon { line: vec![(c.0 - n.0 * w, c.1 - n.1 * w), (c.0 + n.0 * w, c.1 + n.1 * w)], wide: Box::new(|_| 3.4), look: Box::new(|a: &At| { let c = mix(hex(0xfff0b8), hex(0xd09040), smooth(0.1, 0.6, a.t)); let c = mix(c, hex(0x8a5230), smooth(0.7, 0.95, a.t)); mix(c, hex(0x4a2628), smooth(1.3, 0.5, a.edge)) }) }], None, B::Normal);
         }
+        let m = a.shape(&ellipse(q, r, r, 0.0), |z| { let e = dist(z, (q.0 - r * 0.35, q.1 - r * 0.35)) / r; mix(mix(hex(0xf6ecff), hex(0xa98af0), smooth(0.1, 0.8, e)), hex(0x5a3fa8), smooth(0.8, 1.4, e)) });
+        a.tint(&m, &ellipse((q.0 + r * 0.25, q.1 + r * 0.45), r * 0.5, r * 0.2, -25.0), hx(0xffe2c0, 0.8), 1.0);
+        a.pen(&closed(&ellipse(q, r, r, 0.0)), 1.6, hex(0x2c1c48));
     }
-    l.ribbons(&v, None, B::Normal);
-    wisps(l, &g, 46, 5, xf);
-}
-
-/// Single hairs that left the big locks.
-pub fn wisps(l: &mut Layer, g: &[Vec<P>], n: usize, seed: i32, _xf: Xf) {
-    let mut rn = Rng(seed, 9);
-    let k = tones();
-    for _ in 0..n {
-        let u = rn.n();
-        let mut p = between(g, u);
-        let (jx, jy, c) = (rn.r(-60.0, 70.0), rn.r(-50.0, 40.0), rn.r(-1.0, 1.0));
-        let m = p.len() as f32 - 1.0;
-        for (j, q) in p.iter_mut().enumerate() {
-            let f = (j as f32 / m).powi(2);
-            q.0 += jx * f + c * 20.0 * f * (j as f32 * 1.4).sin();
-            q.1 += jy * f;
-        }
-        let (a, b, d) = (mix(k.mid, k.lit, rn.n()), k.tip, rn.r(0.9, 2.1));
-        l.ribbons(&[Ribbon { line: sp(&p), wide: Box::new(move |t| d * (1.0 - t * 0.85)), look: Box::new(move |x| mix(a, b, smooth(0.5, 0.95, x.t))) }], None, B::Normal);
-    }
-}
-
-pub fn front(l: &mut Layer, xf: Xf) {
-    let mut rn = Rng(19, 5);
-    // the cap: short wide locks from the crown, under the fringe
-    let cap: Vec<Vec<P>> = vec![
-        vec![(0.0, -217.0), (-84.0, -201.0), (-152.0, -128.0), (-166.0, -10.0), (-158.0, 70.0)],
-        vec![(0.0, -217.0), (-62.0, -200.0), (-122.0, -128.0), (-140.0, -40.0), (-144.0, 30.0)],
-        vec![(4.0, -219.0), (0.0, -180.0), (-6.0, -140.0), (-8.0, -90.0), (-8.0, -60.0)],
-        vec![(8.0, -217.0), (72.0, -203.0), (126.0, -130.0), (146.0, -40.0), (152.0, 30.0)],
-        vec![(8.0, -217.0), (96.0, -203.0), (172.0, -128.0), (188.0, -6.0), (180.0, 80.0)],
-    ];
-    let o = |seed: f32, shade: f32, tip: (f32, f32)| Opt { seed, shade, ring: 1.0, tip, line: 1.0, xf, bend: 1.0 };
-    let none = (2.0, 3.0);
-    let mut v = vec![];
-    for i in 0..22 {
-        let u = (i as f32 + 0.5) / 22.0;
-        v.push(lock(sp(&xf.v(&between(&cap, u))), rn.r(30.0, 40.0), 0.25, 3.0, Opt { line: 0.55, ..o(rn.r(0.0, 99.0), 0.10, none) }));
-    }
-    l.ribbons(&v, None, B::Normal);
-
-    // long locks in front of the ears, from the back to the front
-    let side: Vec<(Vec<P>, f32, f32, f32, f32)> = vec![
-        // right of the picture
-        (vec![xf.p((6.0, -217.0)), xf.p((90.0, -198.0)), xf.p((150.0, -120.0)), xf.p((182.0, 0.0)), (806.0, 660.0), (842.0, 800.0), (826.0, 940.0), (880.0, 1060.0)], 30.0, 0.16, 11.0, 0.60),
-        (vec![xf.p((6.0, -217.0)), xf.p((90.0, -198.0)), xf.p((136.0, -120.0)), xf.p((160.0, 0.0)), (768.0, 640.0), (776.0, 760.0), (748.0, 900.0), (776.0, 1020.0)], 30.0, 0.08, 21.0, 0.60),
-        (vec![xf.p((6.0, -217.0)), xf.p((90.0, -198.0)), xf.p((124.0, -120.0)), xf.p((146.0, -10.0)), (742.0, 600.0), (738.0, 700.0), (712.0, 800.0)], 25.0, 0.0, 33.0, 0.55),
-        // left
-        (vec![xf.p((-4.0, -217.0)), xf.p((-82.0, -197.0)), xf.p((-140.0, -110.0)), xf.p((-162.0, 0.0)), (402.0, 690.0), (404.0, 830.0), (376.0, 960.0), (398.0, 1070.0)], 27.0, 0.14, 43.0, 0.60),
-        (vec![xf.p((-4.0, -217.0)), xf.p((-82.0, -197.0)), xf.p((-132.0, -110.0)), xf.p((-150.0, 0.0)), (426.0, 660.0), (440.0, 770.0), (420.0, 880.0)], 22.0, 0.04, 57.0, 0.55),
-    ];
-    let mut v = vec![];
-    for (p, w, sh, seed, tp) in side { v.push(lock(sp(&p), w, 0.12, 2.6, o(seed, sh, (tp, 0.98)))); }
-    l.ribbons(&v, None, B::Normal);
-
-    // the fringe: end point, width, how it bends
-    let under: [(f32, f32, f32, f32); 8] = [(-126.0, 6.0, 21.0, -4.0), (-88.0, -20.0, 20.0, -3.0), (-58.0, -4.0, 18.0, -3.0), (-22.0, -14.0, 20.0, 3.0), (26.0, -10.0, 20.0, 4.0), (62.0, -18.0, 20.0, 5.0), (96.0, -2.0, 20.0, 6.0), (126.0, 14.0, 20.0, 8.0)];
-    let over: [(f32, f32, f32, f32); 11] = [(-146.0, 76.0, 19.0, 0.0), (-130.0, 34.0, 20.0, -8.0), (140.0, 58.0, 22.0, 8.0), (156.0, 104.0, 21.0, 2.0), (-102.0, -2.0, 23.0, -10.0), (112.0, 16.0, 22.0, 10.0), (-74.0, -14.0, 19.0, -8.0), (80.0, -6.0, 23.0, 12.0), (-44.0, 14.0, 23.0, -9.0), (44.0, -12.0, 21.0, 10.0), (-4.0, 30.0, 25.0, 9.0)];
-    let mk = |e: (f32, f32, f32, f32), seed: f32, sh: f32| {
-        let c = 0.0;
-        let d = e.0 - c;
-        let p = [(c + d * 0.08, -217.0 + d.abs() * 0.04), (c + d * 0.60 + e.3 * 0.5, -194.0 + d.abs() * 0.20), (c + d * 0.93 + e.3, -112.0 + d.abs() * 0.12), (c + d + e.3 * 0.8, lerp(-104.0, e.1, 0.62)), (e.0 - e.3 * 0.5, e.1)];
-        lock(sp(&xf.v(&p)), e.2 * xf.k * 1.02, 0.07, 2.1, o(seed, sh, (0.93, 1.5)))
-    };
-    let v: Vec<_> = under.iter().enumerate().map(|(i, e)| mk(*e, 3.0 + i as f32 * 5.3, 0.17)).collect();
-    l.ribbons(&v, None, B::Normal);
-    let v: Vec<_> = over.iter().enumerate().map(|(i, e)| mk(*e, 50.0 + i as f32 * 7.7, 0.0)).collect();
-    l.ribbons(&v, None, B::Normal);
-
-    // loose hairs over the fringe and the crown
-    let k = tones();
-    let loose: [&[P]; 9] = [
-        &[(-6.0, -217.0), (-50.0, -217.0), (-100.0, -190.0)], &[(0.0, -217.0), (40.0, -236.0), (92.0, -217.0), (130.0, -170.0)],
-        &[(2.0, -212.0), (18.0, -244.0), (-10.0, -262.0)], &[(30.0, -130.0), (40.0, -60.0), (26.0, 14.0)], &[(-20.0, -130.0), (-28.0, -60.0), (-22.0, 30.0)],
-        &[(-90.0, -130.0), (-112.0, -60.0), (-104.0, 6.0)], &[(110.0, -130.0), (122.0, -50.0), (112.0, 24.0)], &[(150.0, -90.0), (200.0, -40.0), (214.0, 40.0)], &[(-150.0, -90.0), (-186.0, -20.0), (-190.0, 50.0)],
-    ];
-    for (i, p) in loose.iter().enumerate() {
-        l.inkv(&sp(&xf.v(p)), if i == 2 { 5.0 } else { 2.6 }, 0.8, 0.0, if i % 2 == 0 { k.mid } else { k.lit }, None);
-    }
+    // the clasp: a gold diamond with a flash on it
+    let o: P = (846.0, 404.0);
+    let g = |p: Pt, c: [u32; 2], a: &mut Art| { let p: Vec<P> = p.iter().map(|q| (o.0 + q.0, o.1 + q.1)).collect(); a.shape(&p, |z| mix(hex(c[0]), hex(c[1]), smooth(-16.0, 14.0, (z.0 - o.0) + (z.1 - o.1)))); a.pen(&closed(&p), 2.0, hex(0x3a2030)); };
+    g(&[(0.0, -36.0), (19.0, 0.0), (0.0, 36.0), (-19.0, 0.0)], [0xffecb0, 0xb8742f], a);
+    g(&[(0.0, -24.0), (12.0, 0.0), (0.0, 24.0), (-12.0, 0.0)], [0x6a55b0, 0x2b2150], a);
+    a.shape(&[(o.0 + 4.0, o.1 - 15.0), (o.0 - 6.0, o.1 + 2.0), (o.0 + 0.5, o.1 + 2.0), (o.0 - 4.0, o.1 + 15.0), (o.0 + 7.0, o.1 - 3.0), (o.0 + 0.5, o.1 - 3.0)], |_| hex(0xffe9b0));
 }

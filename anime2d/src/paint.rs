@@ -6,8 +6,7 @@ use rayon::prelude::*;
 pub type P = (f32, f32);
 pub type C = [f32; 4];
 
-pub const W: f32 = 1200.0;
-pub const H: f32 = 1600.0;
+use crate::{H, W};
 
 pub fn hex(h: u32) -> C {
     [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0]
@@ -158,12 +157,9 @@ impl Mask {
         let mut m = Mask::empty(self.s);
         let w = self.w;
         m.d.par_chunks_mut(w).enumerate().for_each(|(y, r)| {
-            let sy = y as isize - iy;
-            if sy < 0 || sy >= self.h as isize { return; }
-            for x in 0..w {
-                let sx = x as isize - ix;
-                if sx >= 0 && sx < w as isize { r[x] = self.d[sy as usize * w + sx as usize]; }
-            }
+            // past the page border the edge goes on
+            let sy = (y as isize - iy).clamp(0, self.h as isize - 1);
+            for x in 0..w { r[x] = self.d[sy as usize * w + (x as isize - ix).clamp(0, w as isize - 1) as usize]; }
         });
         m
     }
