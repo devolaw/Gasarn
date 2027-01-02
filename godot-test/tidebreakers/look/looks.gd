@@ -57,14 +57,13 @@ static func drawn(name: String, picture: Texture2D) -> ShaderMaterial:
 		var new := ShaderMaterial.new()
 		new.shader = load("res://look/%s.gdshader" % ("toon" if name == "hair" else name))
 		new.set_shader_parameter("paint", picture)
-		if name == "hair":
-			new.set_shader_parameter("receive", 0.0) # Thin locks would only get noise from each other.
+		if name in ["hair", "toon"]:
+			new.set_shader_parameter("receive", 0.0) # Shadows on her are baked or painted. Live ones have rough edges.
 		if name in ["toon", "hair", "skin"]:
 			var ink := ShaderMaterial.new()
 			ink.shader = load("res://look/ink.gdshader")
 			ink.set_shader_parameter("paint", picture)
-			if name == "hair":
-				ink.set_shader_parameter("back", 0.022)
+			ink.set_shader_parameter("back", 0.022 if name == "hair" else 0.003)
 			new.next_pass = ink
 		made[key] = new
 	return made[key]

@@ -118,7 +118,7 @@ func pose(delta: float) -> void:
 	forward = forward * Basis(Vector3.RIGHT, -0.055 * push)
 	rifle.transform = Transform3D(forward, hold - forward * butt)
 	_hold("r", -1.0, rifle.transform * Vector3(0, -0.030, -0.022), forward * Vector3(0, 0.95, 0.30), forward * Vector3(1, 0, 0), Vector3(-0.9, -0.62, -0.25))
-	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.265), forward * Vector3(0.10, 0, 1), forward * Vector3(-0.25, 1, 0), Vector3(0.55, -0.9, 0.05))
+	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.265), forward * Vector3(0.45, 0.25, 1), forward * Vector3(-0.60, 0.80, 0), Vector3(0.55, -0.9, 0.05))
 	# She looks along the rifle, or at something else.
 	var look := way.lerp((target - Vector3(0, 1.58 - low * 0.5, 0)).normalized(), 1.0 - ready_to_shoot).normalized()
 	if head_to != Vector3.INF:

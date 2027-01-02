@@ -342,6 +342,18 @@ fn hand(q: Vec3) -> f32 {
         0.0250,
         0.0205,
     );
+    // The glove gets wide under the cuff, so that no gap shows.
+    d = melt(
+        d,
+        cone(
+            q,
+            at(-0.040, 0.0, 0.0),
+            at(-0.010, 0.0, 0.0),
+            0.0268,
+            0.0245,
+        ),
+        0.012,
+    );
     d = melt(
         d,
         cone(
@@ -725,8 +737,8 @@ fn tails(page: &mut Page) -> Vec<Mesh> {
             }
             // Her number, large, on the left side.
             let at = vec2((0.55 - q) * 0.34, (0.60 - v) * 0.40);
-            if side > 0.0 && print("07", at, 0.085) == Some(true)
-                || side > 0.0 && print("TIDE WATCH", at + Vec2::Y * 0.058, 0.014) == Some(true)
+            if side > 0.0 && print("07", at, 0.085)
+                || side > 0.0 && print("TIDE WATCH", at + Vec2::Y * 0.060, 0.016)
             {
                 c = rgb(CREAM);
             }
@@ -739,7 +751,7 @@ fn tails(page: &mut Page) -> Vec<Mesh> {
         all.extend(sheet_pair(
             page,
             (40, 64),
-            (420, 620),
+            (440, 650),
             &at,
             &out,
             &inside,
@@ -782,35 +794,77 @@ fn collar(page: &mut Page) -> Vec<Mesh> {
     sheet_pair(page, (18, 70), (900, 180), &at, &inside, &out, 0.006)
 }
 
-/// Letters of a small block font, as rows of five points from the top.
-fn letter(c: char) -> [u8; 7] {
+/// Letters as strokes on a field that is 4 wide and 6 high.
+fn letter(c: char) -> &'static [&'static [(f32, f32)]] {
     match c {
-        'A' => [14, 17, 17, 31, 17, 17, 17],
-        'C' => [14, 17, 16, 16, 16, 17, 14],
-        'D' => [30, 17, 17, 17, 17, 17, 30],
-        'E' => [31, 16, 16, 30, 16, 16, 31],
-        'H' => [17, 17, 17, 31, 17, 17, 17],
-        'I' => [14, 4, 4, 4, 4, 4, 14],
-        'T' => [31, 4, 4, 4, 4, 4, 4],
-        'W' => [17, 17, 17, 21, 21, 27, 17],
-        '0' => [14, 17, 17, 17, 17, 17, 14],
-        '7' => [31, 1, 1, 2, 4, 4, 4],
-        _ => [0; 7],
+        'A' => &[
+            &[(0.0, 0.0), (0.0, 4.5), (1.5, 6.0), (4.0, 6.0), (4.0, 0.0)],
+            &[(0.0, 2.6), (4.0, 2.6)],
+        ],
+        'C' => &[&[
+            (4.0, 6.0),
+            (1.5, 6.0),
+            (0.0, 4.5),
+            (0.0, 1.5),
+            (1.5, 0.0),
+            (4.0, 0.0),
+        ]],
+        'D' => &[&[
+            (0.0, 0.0),
+            (0.0, 6.0),
+            (2.5, 6.0),
+            (4.0, 4.5),
+            (4.0, 1.5),
+            (2.5, 0.0),
+            (0.0, 0.0),
+        ]],
+        'E' => &[
+            &[(4.0, 6.0), (0.0, 6.0), (0.0, 0.0), (4.0, 0.0)],
+            &[(0.0, 3.0), (3.2, 3.0)],
+        ],
+        'H' => &[
+            &[(0.0, 0.0), (0.0, 6.0)],
+            &[(4.0, 0.0), (4.0, 6.0)],
+            &[(0.0, 3.0), (4.0, 3.0)],
+        ],
+        'I' => &[&[(2.0, 0.0), (2.0, 6.0)]],
+        'T' => &[&[(0.0, 6.0), (4.0, 6.0)], &[(2.0, 0.0), (2.0, 6.0)]],
+        'W' => &[&[(0.0, 6.0), (0.8, 0.0), (2.0, 3.6), (3.2, 0.0), (4.0, 6.0)]],
+        '0' => &[&[
+            (1.3, 0.0),
+            (0.0, 1.3),
+            (0.0, 4.7),
+            (1.3, 6.0),
+            (2.7, 6.0),
+            (4.0, 4.7),
+            (4.0, 1.3),
+            (2.7, 0.0),
+            (1.3, 0.0),
+        ]],
+        '7' => &[&[(0.0, 6.0), (4.0, 6.0), (4.0, 4.9), (1.6, 0.0)]],
+        _ => &[],
     }
 }
 
 /// Is this place inside the printed text? `at` is from its middle, and `high` is the size of a letter.
-fn print(text: &str, at: Vec2, high: f32) -> Option<bool> {
+fn print(text: &str, at: Vec2, high: f32) -> bool {
     let dot = high / 7.0;
     let n = text.chars().count() as f32;
-    let x = (at.x + at.y * 0.16) / dot + n * 3.0 - 0.5; // A little slanted.
-    let y = 3.5 - at.y / dot;
-    if x < 0.0 || !(0.0..7.0).contains(&y) {
-        return None;
+    let x = (at.x + at.y * 0.16) / dot + n * 2.9; // A little slanted.
+    let p = vec2(x.rem_euclid(5.8) - 0.9, at.y / dot + 3.0);
+    if x < 0.0 || !(-1.0..7.0).contains(&p.y) {
+        return false;
     }
-    let c = text.chars().nth((x / 6.0) as usize)?;
-    let column = (x % 6.0) as usize;
-    Some(column < 5 && letter(c)[y as usize] >> (4 - column) & 1 == 1)
+    let Some(c) = text.chars().nth((x / 5.8) as usize) else {
+        return false;
+    };
+    letter(c).iter().any(|line| {
+        line.windows(2).any(|w| {
+            let (a, b) = (Vec2::from(w[0]), Vec2::from(w[1]));
+            let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            p.distance(a.lerp(b, t)) < 0.56
+        })
+    })
 }
 
 /// The sign on her back: a lighthouse in a ring, with two beams.
@@ -1033,7 +1087,8 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
             c = rgb(CREAM);
         }
         // A cream yoke over the shoulders, and a pocket with a flap on each side of the chest.
-        let yoke = p.y - 1.368 + 0.20 * (q.x - 0.05).max(0.0);
+        // It ends before the sleeve begins, because the line where both meet moves with the arm.
+        let yoke = -both(1.368 - p.y, q.x - 0.092, 0.012);
         if yoke > 0.0 {
             c = rgb(if yoke < 0.0018 { NAVY } else { CREAM });
         }
@@ -1050,7 +1105,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         }
         if p.z < -0.02 {
             let at = vec2(-p.x, p.y - 1.2225);
-            if let Some(true) = print("TIDE WATCH", at, 0.0085) {
+            if print("TIDE WATCH", at, 0.0095) {
                 c = rgb(NAVY);
             }
         }
@@ -1209,11 +1264,6 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         }
         if band((t - 0.128).abs(), 0.0125, 0.0014) {
             c = rgb(NAVY);
-        }
-        // The cream yoke of the jacket goes on over the shoulder.
-        let yoke = p.y - 1.368 + 0.20 * (p.x - 0.05).max(0.0);
-        if t < 0.030 && yoke > 0.0 {
-            c = rgb(if yoke < 0.0018 { NAVY } else { CREAM });
         }
         // The sign of the keepers on the upper arm.
         let out = vec3(0.80, 0.55, 0.0).normalize();

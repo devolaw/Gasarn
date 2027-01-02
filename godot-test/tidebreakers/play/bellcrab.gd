@@ -34,7 +34,7 @@ func _ready() -> void:
 	lamp.light_volumetric_fog_energy = 3.0
 	lamp.shadow_enabled = true
 	add_child(lamp)
-	fire.light_color = Color(1.0, 0.45, 0.15)
+	fire.light_color = Color(1.0, 0.62, 0.22)
 	fire.omni_range = 9.0
 	fire.light_energy = 0.0
 	add_child(fire)
@@ -60,14 +60,14 @@ func hit() -> void:
 func shoot() -> void:
 	recoil = 1.0
 	charge = 0.0
-	fire.light_energy = 16.0
+	fire.light_energy = 5.0
 
 
 func _physics_process(delta: float) -> void:
 	clock += delta
 	hurt = maxf(hurt - delta * 4.5, 0.0)
 	recoil = maxf(recoil - delta * 2.6, 0.0)
-	fire.light_energy = maxf(fire.light_energy - delta * 60.0, 0.0)
+	fire.light_energy = maxf(fire.light_energy - delta * 20.0, 0.0)
 	eye.set_shader_parameter("anger", charge * 1.4 + hurt * 1.5)
 	for i in 4:
 		var home := to_global(_home(i))

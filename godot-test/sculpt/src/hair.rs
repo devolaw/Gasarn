@@ -410,12 +410,12 @@ pub fn tail(page: &mut Page) -> Vec<Mesh> {
     for (i, (angle, far, wide, long, top)) in locks.into_iter().enumerate() {
         let seed = 90.0 + i as f32;
         let look = Look {
-            top: if top { MIDDLE } else { UNDER },
-            low: if top { LIGHT } else { UNDER },
+            top: if top { MIDDLE } else { ROOT },
+            low: if top { LIGHT } else { ROOT },
             end: TIP,
             fade: 0.48,
             shine: if top { 0.17 } else { -1.0 },
-            dark: if top { 0.0 } else { 0.9 },
+            dark: if top { 0.0 } else { 0.35 },
         };
         let tile = page.tile(110, 500, ink(seed, look));
         let (sin, cos) = angle.to_radians().sin_cos();

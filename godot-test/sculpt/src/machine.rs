@@ -546,7 +546,7 @@ pub fn crab() -> Vec<Part> {
     let paint = |p: Vec3, n: Vec3| {
         let q = p - BELL;
         let flat = vec3(q.x, 0.0, q.z).length();
-        let mut c = 0x3f8f8f;
+        let mut c = 0x33666e;
         if flat < 0.80 && q.y < 1.1 && q.y > -0.60 {
             let ring = [-0.44f32, -0.16, 0.30]
                 .iter()
@@ -554,15 +554,15 @@ pub fn crab() -> Vec<Part> {
             let eye = q.z > 0.50 && vec3(q.x, q.y - 0.07, 0.0).length() < 0.30;
             let small = vec3(q.x.abs() - 0.56, q.y - 0.12, q.z - 0.22).length() < 0.155;
             if eye || small || q.y > 0.68 {
-                c = 0xd59a45;
+                c = 0xb97f3a;
             } else if ring && flat > 0.60 {
-                c = 0xc4813a;
+                c = 0x9c6531;
             } else if bell(p) > 0.010 && q.y > 0.28 {
-                c = 0x2b4b66;
+                c = 0x1f3348;
             } else if q.y > 0.34 && q.y < 0.40 || q.y < -0.20 && q.y > -0.25 {
-                c = 0xe9dcc0; // A painted stripe.
+                c = 0xd8c9a4; // A painted stripe.
             } else if q.y < -0.16 {
-                c = 0x33737c;
+                c = 0x28525f;
             }
             let a = q.x.atan2(q.z) * 9.0;
             let long = 0.06 + 0.20 * random(vec3(a.floor(), 3.0, 1.0));
@@ -570,7 +570,7 @@ pub fn crab() -> Vec<Part> {
             for top in [-0.20f32, 0.26] {
                 let t = (top - q.y) / long;
                 if (0.0..1.0).contains(&t) && thin < 0.16 * (1.0 - t) && !eye && !small {
-                    c = 0xa04f2c;
+                    c = 0x7d3f2a;
                 }
             }
         } else {
@@ -581,17 +581,15 @@ pub fn crab() -> Vec<Part> {
                 .map(|at| p.distance(at))
                 .fold(f32::MAX, f32::min);
             if joint < 0.15 {
-                c = 0xd08e3e;
+                c = 0xa87034;
             } else if p.y < 0.35 {
-                c = 0x2b4058;
-            } else if joint < 0.20 {
-                c = 0xe9dcc0;
-            } else if clouds(p * 5.0) > 0.62 {
-                c = 0xa04f2c;
+                c = 0x1d2c40;
+            } else if clouds(p * 3.0) > 0.66 {
+                c = 0x7d3f2a;
             }
         }
-        if clouds(p * 5.0 + 20.0) + 0.20 * step(0.3, 0.9, n.y) > 0.74 {
-            c = 0x6f9440;
+        if clouds(p * 5.0 + 20.0) + 0.20 * step(0.3, 0.9, n.y) > 0.80 {
+            c = 0x5b7a3c;
         }
         rgb(c)
     };
