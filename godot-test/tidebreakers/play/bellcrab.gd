@@ -1,5 +1,5 @@
 class_name Bellcrab
-extends Node3D
+extends Foe
 # A diving bell that walked out of the sea. It walks on four legs that find their own steps.
 
 var rig: Rig
@@ -7,18 +7,20 @@ var feet: Array[Vector3] = []
 var from: Array[Vector3] = []
 var to: Array[Vector3] = []
 var moving: Array[float] = [1.0, 1.0, 1.0, 1.0]
-var clock := 0.0
-var hurt := 0.0
 var recoil := 0.0
-var charge := 0.0
-var target := Vector3.ZERO
 var wound := 0.0
+var goal := Vector3(-0.7, 0, 8.2)
+var next := 3.0
+var fall := 0.0
 var lamp := SpotLight3D.new()
 var fire := OmniLight3D.new()
 var eye: ShaderMaterial
 
 
 func _ready() -> void:
+	title = "BELLCRAB"
+	most = 130.0
+	life = most
 	var model := Looks.model("res://models/bellcrab.glb")
 	add_child(model)
 	rig = Rig.new(model)
@@ -45,6 +47,18 @@ func _home(i: int) -> Vector3:
 	return Vector3(foot.x * 1.06, 0.03, foot.z * 1.13)
 
 
+func balls() -> Array:
+	return [[weak(), 0.50, "weak"], [global_transform * Vector3(0, 1.55, 0), 0.92, "body"]]
+
+
+func middle() -> Vector3:
+	return weak()
+
+
+func weak() -> Vector3:
+	return eye_at()
+
+
 func eye_at() -> Vector3:
 	return rig.skeleton.global_transform * (rig.at("body") * (rig.rest[rig.ids["body"]].affine_inverse() * Vector3(0, 1.52, 0.68)))
 
@@ -53,18 +67,41 @@ func muzzle() -> Vector3:
 	return rig.skeleton.global_transform * (rig.at("gun_1") * (rig.rest[rig.ids["gun_1"]].affine_inverse() * Vector3(-0.75, 1.235, 1.62)))
 
 
-func hit() -> void:
-	hurt = 1.0
+func _fight(delta: float) -> void:
+	position.x = lerpf(position.x, goal.x + sin(clock * 0.35) * 1.8, 1.0 - exp(-delta))
+	position.z = move_toward(position.z, goal.z, delta * 1.5)
+	if position.z < goal.z + 2.0:
+		next -= delta
+	charge = clampf(1.0 - next / 1.5, 0.0, 1.0)
+	if next <= 0.0:
+		next = 3.6 if life > most * 0.5 else 2.4
+		recoil = 1.0
+		charge = 0.0
+		fire.light_energy = 5.0
+		fired.emit(self, muzzle(), "shell")
 
 
-func shoot() -> void:
-	recoil = 1.0
+# It sinks, burns from inside, and then the whole bell bursts.
+func _die(delta: float) -> void:
 	charge = 0.0
-	fire.light_energy = 5.0
+	var was := fall
+	fall += delta
+	wound = smoothstep(0.0, 0.9, fall)
+	if int(fall * 5.0) != int(was * 5.0) and fall < 1.9:
+		effects.blast(middle() + effects.any() * 0.8, 0.45)
+	if fall > 2.0 and not gone:
+		gone = true
+		effects.flash = 0.5
+		effects.blast(middle(), 2.3)
+		effects.pieces(middle(), 40, 0.34, [Color(0.10, 0.30, 0.34), Color(0.62, 0.40, 0.16), Color(0.45, 0.15, 0.10), Color(0.12, 0.14, 0.20)])
 
 
 func _physics_process(delta: float) -> void:
 	clock += delta
+	if dead:
+		_die(delta)
+	else:
+		_fight(delta)
 	hurt = maxf(hurt - delta * 4.5, 0.0)
 	recoil = maxf(recoil - delta * 2.6, 0.0)
 	fire.light_energy = maxf(fire.light_energy - delta * 20.0, 0.0)

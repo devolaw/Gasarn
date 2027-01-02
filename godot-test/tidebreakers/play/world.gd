@@ -1,13 +1,26 @@
 extends Node3D
-# The quality check: Maren holds the sea wall against one Bellcrab.
-#   Play it: aim with the mouse, hold the left button to shoot, hold Space or the right button to duck.
+# The sea wall: three keepers against three waves of machines.
+#   Play it: the mouse aims, the left button shoots, Space or the right button ducks, 1 2 3 change who
+#   you lead, Q is the team attack, R starts again, and Esc quits.
+#   --bot=hold and --bot=duck play by themselves and say who won, to check that ducking matters.
+#   --speed plays the fixed scene as fast as the computer can, and says how many pictures per second.
 #   --film plays a fixed scene and quits. --still=<seconds>,... <folder> saves pictures of that scene.
 
-const SCENES := [[0.0, "her"], [3.6, "it"], [6.4, "fight"], [14.2, "last"]]
-const END := 17.0
+const WAVES := [
+	["WAVE 1", "Gulls. Shoot the red eye.", ["gull", "gull", "gull", "gull", "gull"]],
+	["WAVE 2", "Shellbacks. Break the shield, or wait until it opens.", ["shellback", "shellback", "gull", "gull", "gull"]],
+	["WAVE 3", "The Bellcrab. Duck when the ring closes.", ["bellcrab", "gull", "gull", "gull"]],
+]
+# The fixed scene: when each part begins. The fights in it are real, only led by the program.
+const SCENES := [[0.0, "faces"], [4.5, "arrive"], [7.0, "maren"], [11.4, "berit"], [16.2, "ione"], [20.6, "crab"], [22.6, "both"], [26.6, "team"], [31.4, "last"]]
+const END := 35.0
+# How much more the machines take and give in play than in the clip. Found with --bot.
+const HARD := 2.2
 
-var keeper := Keeper.new()
-var crab := Bellcrab.new()
+var squad := Squad.new()
+var effects := Effects.new()
+var hud := Hud.new()
+var foes: Array[Foe] = []
 var camera := Camera3D.new()
 var air := Environment.new()
 var sky := ShaderMaterial.new()
@@ -15,28 +28,31 @@ var ground_look := ShaderMaterial.new()
 var bolt_light := DirectionalLight3D.new()
 var beam := Node3D.new()
 var face_light := OmniLight3D.new()
-var rng := RandomNumberGenerator.new()
-var bits: Array[Dictionary] = []
-var sparks := MultiMesh.new()
-var smokes := MultiMesh.new()
 var film := false
 var stills: PackedFloat64Array = []
 var folder := ""
+var bot := "" # "hold" only shoots, and "duck" also ducks at a warning.
 var clock := 0.0
-var shake := 0.0
 var bolt := 0.0
-var wait := 0.0
-var shells: Array[Dictionary] = []
-var next_shell := 4.0
-var look_at_point := Vector3(0, 1.5, 11)
-var health := 30
+var balls: Array[Dictionary] = [] # Shells and bolts on their way to the keepers.
+var wave := -1
+var rest := 2.0 # Seconds until the next wave.
+var over := false
+var stand := Vector3.ZERO # Where the camera stands. It glides when the player changes the leader.
+var away := Vector2.ZERO
+var hold := 0.0 # The short stop after a hard hit.
 var done := {}
+var times: PackedFloat32Array = [] # How long each picture took.
 
 
 func _ready() -> void:
-	rng.seed = 5
 	for arg in OS.get_cmdline_user_args():
 		film = film or arg == "--film"
+		if arg == "--speed":
+			film = true
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		if arg.begins_with("--bot="):
+			bot = arg.trim_prefix("--bot=")
 		if arg.begins_with("--still="):
 			film = true
 			stills = arg.trim_prefix("--still=").split_floats(",")
@@ -44,17 +60,14 @@ func _ready() -> void:
 			folder = arg
 	_make_air()
 	_make_place()
-	add_child(keeper)
-	
-	add_child(crab)
+	effects.eye = camera
+	add_child(effects)
+	squad.effects = effects
+	squad.foes = foes
+	add_child(squad)
 	Looks.set_air(Color(0.66, 0.72, 0.92), 0.92)
-	crab.position = Vector3(0.9, 0, 11.5)
-	crab.rotation.y = PI
-	crab.feet.clear()
-	for i in 4:
-		crab.feet.append(crab.to_global(crab._home(i)))
 	add_child(camera)
-	# A soft light beside the camera, so that her face can be read when she is close.
+	# A soft light beside the camera, so that a face can be read when it is close.
 	face_light.light_color = Color(0.86, 0.92, 1.0)
 	face_light.omni_range = 4.0
 	face_light.position = Vector3(-1.5, 0.55, -0.5)
@@ -64,11 +77,20 @@ func _ready() -> void:
 	camera.near = 0.05
 	camera.far = 260.0
 	camera.make_current()
-	_make_bits()
-	if not film or OS.get_cmdline_user_args().has("--fast"):
+	var screen := CanvasLayer.new()
+	add_child(screen)
+	hud.squad = squad
+	hud.effects = effects
+	hud.camera = camera
+	screen.add_child(hud)
+	stand = squad.leader().position
+	squad.swapped.connect(func() -> void: hud.name_of(squad.lead))
+	if not film or OS.get_cmdline_user_args().has("--speed"):
 		_go_fast()
 	if not film:
-		Input.mouse_mode = Input.MOUSE_MODE_CONFINED
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	await get_tree().create_timer(0.3).timeout
+	hud.take_faces()
 
 
 # A clip may take its time, but play has to be smooth. The picture is drawn smaller and then made
@@ -195,74 +217,6 @@ func _make_place() -> void:
 	add_child(rain)
 
 
-func _make_bits() -> void:
-	for pair: Array in [[sparks, "spark", 420], [smokes, "smoke", 130]]:
-		var mesh: MultiMesh = pair[0]
-		mesh.transform_format = MultiMesh.TRANSFORM_3D
-		mesh.use_colors = true
-		mesh.mesh = QuadMesh.new()
-		mesh.instance_count = pair[2]
-		var show := MultiMeshInstance3D.new()
-		show.multimesh = mesh
-		show.material_override = ShaderMaterial.new()
-		show.material_override.shader = load("res://look/%s.gdshader" % pair[1])
-		show.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		show.custom_aabb = AABB(Vector3(-100, -50, -100), Vector3(200, 100, 200))
-		add_child(show)
-
-
-func _add(kind: String, at: Vector3, speed: Vector3, life: float, size: float, color: Color, more := {}) -> void:
-	var bit := {"kind": kind, "at": at, "speed": speed, "life": life, "age": 0.0, "size": size, "color": color, "fall": 0.0, "long": 1.0, "grow": 0.0}
-	bit.merge(more, true)
-	bits.append(bit)
-
-
-func _any() -> Vector3:
-	return Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.6
-
-
-func _shoot() -> void:
-	keeper.shoot()
-	shake = maxf(shake, 0.22)
-	var start := keeper.muzzle()
-	var hit := look_at_point + _any() * 0.07
-	var way := (hit - start).normalized()
-	_add("spark", start, Vector3.ZERO, 0.06, 0.75, Color(3.0, 1.7, 0.6))
-	for i in 9:
-		_add("spark", start, way * rng.randf_range(3, 11) + _any() * 2.2, rng.randf_range(0.08, 0.2), 0.05, Color(3, 1.6, 0.5), {"long": 5.0})
-	_add("spark", (start + hit) / 2.0, way * 0.01, 0.07, 0.07, Color(3.0, 1.9, 0.8), {"long": start.distance_to(hit) / 0.07})
-	_add("smoke", start, way * 1.6 + Vector3(0.5, 0.5, 0), 0.32, 0.05, Color(0.24, 0.27, 0.34, 0.5), {"grow": 0.45})
-	var close := hit.distance_to(crab.eye_at()) < 1.7
-	if close:
-		crab.hit()
-		health -= 1
-	for i in 26 if close else 8:
-		_add("spark", hit, (_any() - way * 1.1) * rng.randf_range(2, 6.5), rng.randf_range(0.2, 0.65), rng.randf_range(0.025, 0.06), Color(3.4, 1.5, 0.35), {"fall": 9.0, "long": 4.5})
-	_add("spark", hit, Vector3.ZERO, 0.09, 0.8, Color(3, 1.5, 0.5))
-	_add("smoke", hit, Vector3(0.4, 0.7, -0.3), 0.5, 0.16, Color(0.20, 0.18, 0.20, 0.6), {"grow": 1.0})
-
-
-func _fire_shell(target: Vector3) -> void:
-	crab.shoot()
-	var start := crab.muzzle()
-	shells.append({"from": start, "to": target, "age": 0.0, "long": start.distance_to(target) / 17.0})
-	shake = maxf(shake, 0.3)
-	_add("spark", start, Vector3.ZERO, 0.12, 1.9, Color(1.8, 0.8, 0.2))
-	for i in 10:
-		_add("smoke", start, (target - start).normalized() * rng.randf_range(1, 5) + _any(), rng.randf_range(0.7, 1.5), 0.3, Color(0.26, 0.24, 0.24, 0.5), {"grow": 1.1})
-
-
-func _blast(at: Vector3) -> void:
-	shake = 1.0
-	_add("spark", at, Vector3.ZERO, 0.16, 3.6, Color(1.5, 0.75, 0.25))
-	for i in 90:
-		_add("spark", at, _any() * 9.0 + Vector3.UP * 3.0, rng.randf_range(0.3, 1.1), rng.randf_range(0.015, 0.045), Color(3.8, 1.3, 0.22), {"fall": 11.0, "long": 7.0})
-	for i in 20:
-		_add("smoke", at + _any() * 0.25, _any() * 1.5 + Vector3.UP * 2.2, rng.randf_range(0.35, 0.85), 0.40, Color(0.17, 0.15, 0.18, 0.8), {"grow": 1.3, "hot": 1.0})
-	for i in 30:
-		_add("spark", at, _any() * 3.4 + Vector3.UP * 4.2, rng.randf_range(0.5, 1.0), 0.022, Color(0.34, 0.44, 0.50), {"fall": 9.0, "long": 5.0})
-
-
 func _once(name: String, at: float) -> bool:
 	if clock < at or done.has(name):
 		return false
@@ -271,56 +225,252 @@ func _once(name: String, at: float) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if hold > 0.0: # Everything stands still for a moment, so that a hard hit is felt.
+		hold -= delta
+		delta *= 0.15
 	clock += delta
-	wait -= delta
-	shake = maxf(shake - delta * 2.2, 0.0)
-	crab.target = keeper.global_position + Vector3(0, 1.35, 0)
+	for foe in foes:
+		foe.target = squad.leader().global_position + Vector3(0, 1.35, 0)
 	if film:
 		_play_scene(delta)
 	else:
 		_play(delta)
-	keeper.aim = look_at_point
-	_move_shells(delta)
-	var feet: Array[Vector4] = []
-	for foot in crab.feet:
-		feet.append(Vector4(foot.x, foot.y, foot.z, 0.30))
-	for side in ["l", "r"]:
-		var ankle := keeper.global_transform * keeper.rig.at("foot." + side).origin
-		feet.append(Vector4(ankle.x, ankle.y - 0.09, ankle.z + 0.05, 0.22))
-	ground_look.set_shader_parameter("feet", feet)
-	_move_bits(delta)
+	_move_balls(delta)
+	_sweep()
+	_wet_feet()
+	effects.move(delta)
 	beam.rotation = Vector3(0.05, clock * 0.55 + 2.2, 0)
-	if rng.randf() < delta * 0.16 or _once("bolt", 7.9) or _once("bolt2", 4.3):
+	if effects.rng.randf() < delta * 0.16 or _once("bolt", 7.9) or _once("bolt2", 4.3):
 		bolt = 0.5
 	bolt = maxf(bolt - delta * 2.4, 0.0)
 	var flicker := bolt * (0.6 + 0.4 * sin(clock * 70.0))
 	sky.set_shader_parameter("bolt", flicker)
 	bolt_light.light_energy = flicker * 1.5
 	if film and clock >= END and stills.is_empty():
+		if OS.get_cmdline_user_args().has("--speed"):
+			_say_speed()
+		get_tree().quit()
+
+
+func _say_speed() -> void:
+	var sum := 0.0
+	for one in times:
+		sum += one
+	var slow := times.duplicate()
+	slow.sort()
+	print("%.0f pictures per second, and %.0f in the slowest hundredth" % [times.size() / sum, 1.0 / slow[int(slow.size() * 0.99)]])
+
+
+func _wet_feet() -> void:
+	var feet: Array[Vector4] = []
+	for foe in foes:
+		if foe is Bellcrab:
+			for foot: Vector3 in foe.feet:
+				feet.append(Vector4(foot.x, foot.y, foot.z, 0.30))
+	for side in ["l", "r"]:
+		var one := squad.leader()
+		var ankle := one.global_transform * one.rig.at("foot." + side).origin
+		feet.append(Vector4(ankle.x, ankle.y - 0.09, ankle.z + 0.05, 0.22))
+	while feet.size() < 6:
+		feet.append(Vector4(0, -50, 0, 0.1))
+	ground_look.set_shader_parameter("feet", feet.slice(0, 6))
+
+
+func bring(kinds: Array) -> void:
+	var counts := {}
+	for kind: String in kinds:
+		var n: int = counts.get(kind, 0)
+		counts[kind] = n + 1
+		var foe: Foe
+		match kind:
+			"gull":
+				foe = Gull.new()
+				foe.position = Vector3(-14.0 + n * 1.5, 7.0 + n, 30.0 + n * 2.0)
+				foe.place = float(n) / 5.0
+				foe.home = Vector3(-0.7, 3.5, 9.5)
+				foe.next = 3.5 + n * 0.9
+			"shellback":
+				foe = Shellback.new()
+				foe.goal = Vector3([-1.5, 2.0, 0.0][n % 3], 0, [6.8, 8.2, 10.0][n % 3])
+				foe.position = foe.goal + Vector3(0.5, 0, 11.0)
+				foe.next = 2.2 + n * 1.6
+			"bellcrab":
+				foe = Bellcrab.new()
+				foe.position = Vector3(-0.5, 0, 17.0)
+				foe.rotation.y = PI
+		foe.effects = effects
+		foe.hard = 1.0 if film else HARD
+		foe.fired.connect(_fired)
+		foe.fell.connect(_fell)
+		add_child(foe)
+		foes.append(foe)
+		if foe is Bellcrab:
+			foe.feet.clear()
+			for i in 4:
+				foe.feet.append(foe.to_global(foe._home(i)))
+	Looks.set_air(Color(0.66, 0.72, 0.92), 0.92)
+
+
+func _fell(foe: Foe) -> void:
+	hold = maxf(hold, 0.05 if foe is Gull else 0.10)
+	if foe is Gull:
+		effects.blast(foe.global_position, 0.5)
+
+
+func _sweep() -> void:
+	for i in range(foes.size() - 1, -1, -1):
+		if foes[i].gone:
+			foes[i].queue_free()
+			foes.remove_at(i)
+
+
+# A machine shoots at the leader, or sometimes at one of the others.
+func _fired(foe: Foe, from: Vector3, kind: String) -> void:
+	var at := squad.lead
+	if effects.rng.randf() < 0.35:
+		at = effects.rng.randi_range(0, 2)
+	if squad.life[at] <= 0.0:
+		at = squad.lead
+	var to := squad.people[at].position + Vector3(effects.rng.randf_range(-0.25, 0.25), 1.25, 0.3)
+	var shell := kind == "shell"
+	if shell:
+		to.z = 1.05
+		to.y = 1.05
+		effects.light(from, Color(1.0, 0.5, 0.15), 6.0)
+		for i in 8:
+			effects.add("smoke", from, (to - from).normalized() * effects.rng.randf_range(1, 5) + effects.any(), effects.rng.randf_range(0.5, 1.1), 0.25, Color(0.26, 0.24, 0.24, 0.5), {"grow": 1.1})
+	effects.muzzle(from, (to - from).normalized(), Color(1.0, 0.45, 0.15), 1.5 if shell else 0.5)
+	balls.append({"from": from, "to": to, "age": 0.0, "long": from.distance_to(to) / (9.5 if shell else 17.0), "shell": shell, "who": at, "hard": foe.hard})
+	if shell and at != squad.lead or film:
+		squad.hide[at] = maxf(squad.hide[at], balls[-1].long + 0.5) if shell else squad.hide[at]
+
+
+func _move_balls(delta: float) -> void:
+	for i in range(balls.size() - 1, -1, -1):
+		var ball := balls[i]
+		ball.age += delta
+		var t: float = ball.age / ball.long
+		var at: Vector3 = ball.from.lerp(ball.to, t)
+		if ball.shell:
+			at += Vector3.UP * sin(t * PI) * 1.1
+			effects.add("spark", at, Vector3.ZERO, 0.05, 0.9, Color(3.4, 1.3, 0.3))
+			effects.add("spark", at, effects.any(), 0.4, 0.10, Color(3, 1.0, 0.2), {"fall": 2.0})
+			effects.add("smoke", at, effects.any() * 0.2, 0.6, 0.16, Color(0.22, 0.2, 0.2, 0.55), {"grow": 0.5})
+		else:
+			effects.add("spark", at, (ball.to - ball.from).normalized() * 0.01, 0.04, 0.16, Color(3.4, 0.9, 0.3), {"long": 6.0})
+		if t < 1.0:
+			continue
+		balls.remove_at(i)
+		if ball.shell:
+			effects.blast(ball.to, 1.0)
+			for who in 3:
+				if absf(squad.people[who].position.x - ball.to.x) < 1.3:
+					squad.damage(who, (34.0 if who == ball.who else 12.0) * ball.hard)
+		else:
+			effects.hit(ball.to, (ball.to - ball.from).normalized(), "body")
+			squad.damage(ball.who, 7.0 * ball.hard)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if film or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.physical_keycode:
+		KEY_ESCAPE:
+			get_tree().quit()
+		KEY_R:
+			Looks.made.clear()
+			get_tree().reload_current_scene()
+		KEY_1, KEY_2, KEY_3:
+			squad.swap(event.physical_keycode - KEY_1)
+		KEY_Q, KEY_A:
+			squad.team_attack()
+
+
+func _bot(delta: float) -> void:
+	if bot == "duck":
+		for ball in balls:
+			if ball.who == squad.lead or ball.shell:
+				squad.hide[squad.lead] = 0.25
+	squad.think(delta, true)
+	squad.team_attack()
+	_waves(delta)
+	if over:
+		print("%s: %s after %d seconds in wave %d, life %s" % [bot, hud.ending, clock, wave + 1, squad.life])
 		get_tree().quit()
 
 
 func _play(delta: float) -> void:
+	if bot:
+		_bot(delta)
+		return
 	var size := get_viewport().get_visible_rect().size
-	var mouse := get_viewport().get_mouse_position()
-	look_at_point = camera.project_position(mouse, 13.0)
-	var away := (mouse / size - Vector2(0.5, 0.5)) * 2.0
-	keeper.ducking = Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and wait <= 0.0 and keeper.duck < 0.1:
-		_shoot()
-		wait = 0.17
-	crab.position.x = 0.7 + sin(clock * 0.35) * 2.2
-	crab.position.z = move_toward(crab.position.z, 7.8, delta * 0.8)
-	next_shell -= delta
-	crab.charge = clampf(1.0 - next_shell / 1.6, 0.0, 1.0)
-	if next_shell <= 0.0:
-		next_shell = 4.5
-		_fire_shell(Vector3(rng.randf_range(-0.6, 0.6), 1.0, 1.1))
-	if Input.is_key_pressed(KEY_ESCAPE):
-		get_tree().quit()
-	_camera(Vector3(-0.72 - away.x * 0.12, 1.66 - keeper.duck * 0.20, -1.75), Vector3(-0.25 - away.x * 1.2, 1.55 - away.y * 0.7, 9.0), 52.0)
+	hud.mark = get_viewport().get_mouse_position()
+	var one := squad.leader()
+	var from := camera.project_ray_origin(hud.mark)
+	var way := camera.project_ray_normal(hud.mark)
+	var seen := squad.seek(from + way * 2.5, way) # Not the wall right in front of her.
+	if squad.strike < 0.0:
+		one.aim = one.aim.lerp(seen.at, 1.0 - exp(-24.0 * delta))
+		one.ducking = Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and squad.can_shoot(squad.lead):
+			squad.shoot(squad.lead, seen.at)
+			if seen.foe:
+				hud.hit_time = 1.0
+	squad.think(delta, false)
+	hud.show_fight = 1.0
+	away = away.lerp((hud.mark / size - Vector2(0.5, 0.5)) * 2.0, 1.0 - exp(-10.0 * delta))
+	_waves(delta)
+	if squad.strike >= 0.0:
+		_strike_camera()
+	else:
+		_behind(delta, away)
 
 
+func _waves(delta: float) -> void:
+	if over:
+		return
+	if squad.lost():
+		over = true
+		hud.ending = "THE WALL HAS FALLEN"
+	if foes.is_empty() and balls.is_empty():
+		rest -= delta
+		if rest <= 0.0:
+			wave += 1
+			rest = 2.5
+			if wave >= WAVES.size():
+				over = true
+				hud.ending = "THE WALL HOLDS"
+				for one in squad.people:
+					one.head_to = camera.global_position
+				return
+			hud.say(WAVES[wave][0], WAVES[wave][1])
+			bring(WAVES[wave][2])
+			for i in 3: # A short rest heals a little.
+				if squad.life[i] > 0.0:
+					squad.life[i] = minf(squad.life[i] + 25.0, Squad.LIFE)
+
+
+# Over the shoulder of the one who is led. She stands at the side and never covers what she aims at.
+func _behind(delta: float, look: Vector2) -> void:
+	var one := squad.leader()
+	stand = stand.lerp(one.position, 1.0 - exp(-7.0 * delta))
+	_camera(stand + Vector3(-0.66 - look.x * 0.12, 1.93 - one.duck * 0.25, -2.15), Vector3(stand.x * 0.55 - 0.45 - look.x * 1.2, 1.95 - look.y * 0.7, 9.0), 52.0)
+
+
+# First their faces, one after the other, and then the whole place.
+func _strike_camera() -> void:
+	var t := squad.strike
+	if t < 1.75:
+		var k := clampf(t / 1.75, 0.0, 1.0)
+		var x := lerpf(-2.7, 2.5, smoothstep(0.0, 1.0, k))
+		face_light.light_energy = 0.45
+		_camera(Vector3(x + 0.55, 1.42, 1.72), Vector3(x - 0.1, 1.44, 0.0), 42.0)
+	else:
+		face_light.light_energy = 0.0
+		_camera(Vector3(-0.2, 2.25 + (t - 1.75) * 0.10, -4.1 + (t - 1.75) * 0.25), Vector3(0.0, 1.55, 8.0), 50.0)
+
+
+# The program leads the team here, but each shot and hit is real.
 func _play_scene(delta: float) -> void:
 	var name := ""
 	var start := 0.0
@@ -329,105 +479,116 @@ func _play_scene(delta: float) -> void:
 			name = scene[1]
 			start = scene[0]
 	var t := clock - start
-	face_light.light_energy = 0.45 if name == "her" else 0.0
+	var fight := name in ["maren", "berit", "ione", "both"]
+	face_light.light_energy = 0.45 if name in ["faces", "last"] else 0.0
+	hud.show_fight = 1.0 if fight else 0.0
+	if name not in ["faces", "arrive"]:
+		squad.think(delta, true)
 	match name:
-		"her":
-			keeper.ready_to_shoot = smoothstep(2.1, 2.9, t)
-			keeper.head_to = Vector3(1.5, 1.7, 9) if t < 2.2 else Vector3.INF
-			look_at_point = crab.eye_at()
-			var turn := lerpf(0.75, 0.28, smoothstep(0.0, 3.6, t))
-			var far := lerpf(0.92, 1.75, smoothstep(0.3, 3.6, t))
-			var high := lerpf(1.545, 1.43, smoothstep(0.3, 3.6, t))
-			_camera(Vector3(sin(turn) * far, high + 0.05, cos(turn) * far), Vector3(0.0, high, 0), 36.0)
-		"it":
-			crab.position.z = lerpf(11.5, 7.6, t / 2.8)
-			_camera(Vector3(-1.9 + t * 0.15, 0.42, 3.4), Vector3(0.7, 1.45, 8.5), 46.0)
-		"fight":
-			keeper.ready_to_shoot = 1.0
-			keeper.head_to = Vector3.INF
-			crab.position = Vector3(0.9 + sin(t * 0.8) * 0.5, 0, 7.6)
-			keeper.ducking = t > 2.75 and t < 4.7
-			look_at_point = look_at_point.lerp(crab.eye_at() + Vector3(sin(t * 3.0) * 0.12, cos(t * 2.3) * 0.10, 0), 1.0 - exp(-9.0 * delta))
-			if wait <= 0.0 and keeper.duck < 0.05 and ((t > 0.4 and t < 2.5) or (t > 5.3 and t < 7.5)):
-				_shoot()
-				wait = 0.17
-			crab.charge = smoothstep(1.3, 2.9, t) if t < 3.0 else 0.0
-			if _once("shell", start + 3.0):
-				_fire_shell(Vector3(0.35, 1.15, 1.25))
-			_camera(Vector3(-0.66, 1.62 - keeper.duck * 0.24, -1.50 + t * 0.03), Vector3(0.45, 1.42 - keeper.duck * 0.12, 7.0), 46.0)
+		"faces":
+			var i := mini(int(t / 1.5), 2)
+			var who: int = [1, 0, 2][i]
+			var k := t - i * 1.5
+			if _once("face%d" % i, i * 1.5):
+				hud.name_of(who)
+				squad.lead = who
+				for n in 3:
+					squad.people[n].show_near(n == who)
+			for one in squad.people:
+				one.aim = Vector3(one.position.x * 0.5 + 1.0, 1.9, 10)
+				one.ready_to_shoot = smoothstep(0.15, 0.75, k) if one == squad.people[who] else 1.0
+				one.head_to = Vector3(one.position.x + 1.4, 1.75, 9) if k < 0.8 else Vector3.INF
+			var at := squad.people[who].position
+			var big: float = squad.people[who].about.size
+			var turn := lerpf(0.72, 0.48, k / 1.5)
+			var far := lerpf(1.05, 1.35, smoothstep(0.0, 1.5, k))
+			_camera(at + Vector3(sin(turn) * far, 1.50 * big, cos(turn) * far), at + Vector3(0.10, 1.45 * big, 0), 38.0)
+		"arrive":
+			if _once("come", start):
+				squad.lead = 1
+				for n in 3:
+					squad.people[n].show_near(n == 1)
+				stand = squad.leader().position
+				bring(["gull", "gull", "gull", "gull", "gull", "shellback"])
+				for foe in foes:
+					foe.next += 1.5
+				hud.say("WAVE 1", "They come from the sea.")
+			_camera(Vector3(-1.2 + t * 0.15, 0.55 + t * 0.1, 2.4), Vector3(0.2, 2.2, 9.5), 50.0)
+		"maren", "berit", "ione", "both":
+			if _once("lead " + name, start):
+				squad.swap({"maren": 1, "berit": 0, "ione": 2, "both": 1}[name])
+			if name == "berit" and _once("more", start + 0.1):
+				bring(["shellback"])
+			if name == "ione" and _once("gulls", start + 0.1):
+				bring(["gull", "gull", "gull", "gull"])
+				for foe in foes:
+					if foe is Gull:
+						foe.position.z -= 12.0
+			var seen := camera.unproject_position(squad.leader().aim)
+			hud.mark = hud.mark.lerp(seen, 1.0 - exp(-14.0 * delta))
+			var size := get_viewport().get_visible_rect().size
+			away = away.lerp(((seen / size - Vector2(0.5, 0.5)) * 1.2).clampf(-0.8, 0.8), 1.0 - exp(-2.5 * delta))
+			_behind(delta, away)
+		"crab":
+			if _once("big", start):
+				bring(["bellcrab"])
+				hud.say("WARNING", "BELLCRAB")
+				foes[-1].position.z = 12.5
+				foes[-1].next = 2.4
+			_camera(Vector3(-1.9 + t * 0.15, 0.42, 3.4), Vector3(0.7, 1.45, 8.8), 46.0)
+		"team":
+			if _once("attack", start):
+				squad.gauge = 1.0
+				squad.team_attack()
+			if squad.strike >= 0.0:
+				_strike_camera()
+			if _once("finish", start + 3.6): # The clip has to end, so what is left falls now.
+				for foe in foes:
+					foe.take(999.0, "body", foe.middle())
 		"last":
-			if _once("end", start):
-				for i in 3:
-					_blast(crab.eye_at() + _any() * 0.4)
-				bolt = 1.0
-			crab.wound = smoothstep(0.0, 0.9, t)
-			keeper.ready_to_shoot = 1.0 - smoothstep(0.8, 1.5, t)
-			keeper.head_to = crab.eye_at()
-			_camera(Vector3(1.35 - t * 0.05, 1.25, -1.9), Vector3(0.10, 1.38, 3.0), 42.0)
+			for one in squad.people:
+				one.ready_to_shoot = 1.0 - smoothstep(0.1, 0.9, t)
+				one.head_to = Vector3(-0.5, 1.5, 6.0)
+				one.ducking = false
+			_camera(Vector3(0.9 - t * 0.20, 1.62, 3.9), Vector3(0.05, 1.27, 0.0), 42.0)
 
 
 func _camera(at: Vector3, to: Vector3, lens: float) -> void:
 	var wobble := Vector3(sin(clock * 0.9), sin(clock * 1.3 + 1.0), 0) * 0.008
-	wobble += Vector3(sin(clock * 53.0), sin(clock * 61.0), 0) * 0.055 * shake * shake
+	wobble += Vector3(sin(clock * 53.0), sin(clock * 61.0), 0) * 0.055 * effects.shake * effects.shake
 	camera.position = at + wobble
 	camera.look_at(to + wobble * 2.0)
 	camera.fov = lens
 
 
-func _move_shells(delta: float) -> void:
-	for i in range(shells.size() - 1, -1, -1):
-		var shell := shells[i]
-		shell.age += delta
-		var t: float = shell.age / shell.long
-		var at: Vector3 = shell.from.lerp(shell.to, t) + Vector3.UP * sin(t * PI) * 1.1
-		_add("spark", at, Vector3.ZERO, 0.05, 0.8, Color(3.4, 1.3, 0.3))
-		_add("spark", at, _any(), 0.4, 0.10, Color(3, 1.0, 0.2), {"fall": 2.0})
-		_add("smoke", at, _any() * 0.2, 0.9, 0.16, Color(0.22, 0.2, 0.2, 0.55), {"grow": 0.5})
-		if t >= 1.0:
-			_blast(shell.to)
-			shells.remove_at(i)
+func _process(delta: float) -> void:
+	if clock > 1.0:
+		times.append(delta)
+	# Between two stills nothing has to be drawn. This only works with --fixed-fps.
+	if folder == "":
+		_rain()
+		return
+	RenderingServer.render_loop_enabled = false
+	get_viewport().disable_3d = true
+	Rig.asleep = stills.is_empty() or clock < stills[0] - 0.05
+	if stills.size() > 0 and clock >= stills[0]:
+		_rain()
+		set_process(false)
+		RenderingServer.render_loop_enabled = true
+		get_viewport().disable_3d = false
+		get_tree().paused = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/still-%05.2f.png" % [folder, stills[0]])
+		stills.remove_at(0)
+		get_tree().paused = false
+		set_process(true)
+		if stills.is_empty():
+			get_tree().quit()
 
 
-func _move_bits(delta: float) -> void:
-	var counts := {"spark": 0, "smoke": 0}
-	var eye := camera.global_position
-	for i in range(bits.size() - 1, -1, -1):
-		var bit := bits[i]
-		bit.age += delta
-		if bit.age >= bit.life:
-			bits.remove_at(i)
-			continue
-		bit.speed.y -= bit.fall * delta
-		bit.at += bit.speed * delta
-		if bit.at.y < 0.02 and bit.fall > 0.0:
-			bit.at.y = 0.02
-			bit.speed = bit.speed * Vector3(0.5, -0.35, 0.5)
-		var mesh: MultiMesh = sparks if bit.kind == "spark" else smokes
-		var n: int = counts[bit.kind]
-		if n >= mesh.instance_count:
-			continue
-		counts[bit.kind] = n + 1
-		var left: float = 1.0 - bit.age / bit.life
-		var to_eye: Vector3 = (eye - bit.at).normalized()
-		var size: float = bit.size + bit.grow * bit.age
-		var up := Vector3.UP
-		if bit.long > 1.0 and bit.speed.length() > 0.001:
-			up = bit.speed.normalized()
-		var right := up.cross(to_eye).normalized()
-		if right.length() < 0.5:
-			right = Vector3.RIGHT
-		mesh.set_instance_transform(n, Transform3D(Basis(right * size, up * size * bit.long, right.cross(up) * size), bit.at))
-		var color: Color = bit.color
-		if bit.has("hot"): # Fire lights the smoke from inside at first.
-			color = color.lerp(Color(2.6, 0.85, 0.18, color.a), pow(maxf(1.0 - bit.age * 2.6, 0.0), 2.0))
-		color.a *= left if bit.kind == "spark" else left * minf(bit.age * 9.0, 1.0)
-		mesh.set_instance_color(n, color)
-	sparks.visible_instance_count = counts.spark
-	smokes.visible_instance_count = counts.smoke
-
-
-func _process(_delta: float) -> void:
-	# Rain falls in a box around the camera.
+# Rain falls in a box around the camera.
+func _rain() -> void:
 	var rain: MultiMesh = $Rain.multimesh
 	var way := Vector3(0.14, -1.0, -0.05).normalized()
 	var view := camera.global_basis.z
@@ -440,18 +601,3 @@ func _process(_delta: float) -> void:
 		var near := camera.global_position - camera.global_basis.z * 7.0 - box / 2.0
 		p = Vector3(fposmod(p.x - near.x, box.x), fposmod(p.y - near.y, box.y), fposmod(p.z - near.z, box.z)) + near
 		rain.set_instance_transform(i, Transform3D(basis_now, p))
-	# Between two stills nothing has to be drawn. This only works with --fixed-fps.
-	if folder != "":
-		RenderingServer.render_loop_enabled = false
-	if stills.size() > 0 and clock >= stills[0]:
-		set_process(false)
-		RenderingServer.render_loop_enabled = true
-		get_tree().paused = true
-		for i in 4:
-			await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/still-%05.2f.png" % [folder, stills[0]])
-		stills.remove_at(0)
-		get_tree().paused = false
-		set_process(true)
-		if stills.is_empty():
-			get_tree().quit()

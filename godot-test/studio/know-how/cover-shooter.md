@@ -28,3 +28,20 @@
 - Light does half of the work: a key light, a bright rim from behind, soft shadow, and a calm background.
 - Use one drawn style for people, machines and the place, so that all look like one game.
 - Stop and fix one character completely before making the next one.
+
+# A fight that looks like a big game
+
+- **Three fighters, three answers:** each machine has one fighter who beats it best. Example: Berit breaks the
+  Shellback's shield, Ione's lightning jumps through a group of Gulls, and Maren hits the glowing eye.
+- **Each kind of hit has its own picture.** Weak point: a gold star, a ring and a large number. Armour: cold blue
+  sparks that fly to the sides. Ground: a little water. Then the player learns the rules without reading.
+- **A blast has layers:** a hard star for 0.15 s, a fast ring, fire that turns into smoke, sparks, and pieces
+  with burning trails. One big glow alone looks cheap.
+- **Things break off.** Example: the shield flies away over the street, and the core is open from then on.
+- **Stop for a moment** (0.05 to 0.1 s) when a machine falls. The hit feels heavy.
+- **Warnings are rings** that close around the thing that will shoot. Duck when the ring is small.
+- **The camera stands high and behind,** so that the fighter is in the lower left and never covers the target.
+- **Light versions:** only the fighter whom the player leads needs all triangles. The two beside her use a model
+  with a third of them, and nobody sees it. Example: `sculpt` makes `berit.glb` and `berit_far.glb`.
+- **Balance with two bots** (`--bot=hold` and `--bot=duck`). Example: with machines 1.8 times as strong both
+  bots won, so ducking did not matter. At 2.2 the one that never ducks loses in wave 3, and the other one wins.

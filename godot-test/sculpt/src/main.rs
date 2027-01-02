@@ -31,15 +31,18 @@ fn main() -> std::io::Result<()> {
         .collect();
     if let ([one], 1) = (&people[..], wanted.len()) {
         who::choose(one);
-        keeper(&out.join(format!("{one}.glb")))?;
+        let far = if model::far() { "_far" } else { "" };
+        keeper(&out.join(format!("{one}{far}.glb")))?;
     } else {
         // Each person is made by a run of its own.
         for one in people {
-            let done = std::process::Command::new(std::env::current_exe()?)
-                .arg(out)
-                .arg(one)
-                .status()?;
-            assert!(done.success(), "could not make {one}");
+            let mut run = std::process::Command::new(std::env::current_exe()?);
+            run.arg(out).arg(one);
+            assert!(run.status()?.success(), "could not make {one}");
+            assert!(
+                run.env("FAR", "1").status()?.success(),
+                "could not make a far {one}"
+            );
         }
     }
     if wants("rifle") {

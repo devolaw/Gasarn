@@ -24,6 +24,7 @@ var who := "keeper"
 var about: Dictionary
 var eyes: Array[ShaderMaterial] = [] # Her own eyes and lashes.
 var rig: Rig
+var bodies: Array[Node3D] = [] # The full model, and a light one for when she stands beside the player.
 var face: MeshInstance3D # It has the expressions of FACES in the sculpt program.
 var mood := {"open": 0.0, "smile": 0.0, "strain": 0.0, "lift": 0.0}
 var rifle: Node3D
@@ -46,19 +47,14 @@ var gaze := Vector3.ZERO # Where the head looks now. The eyes are quicker than t
 func _ready() -> void:
 	about = PEOPLE[who]
 	scale = Vector3.ONE * float(about.size)
-	var model := Looks.model("res://models/%s.glb" % who)
-	add_child(model)
-	rig = Rig.new(model)
-	face = model.find_child("face", true, false)
-	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
-		for i in node.mesh.get_surface_count():
-			var look: ShaderMaterial = node.mesh.surface_get_material(i)
-			var file := look.shader.resource_path.get_file()
-			if file in ["eye.gdshader", "lash.gdshader"] and look not in eyes:
-				eyes.append(look)
-				if file == "eye.gdshader" and about.has("iris"):
-					for k in 5:
-						look.set_shader_parameter("iris_" + ["up", "low", "light", "ring", "rim"][k], about.iris[k])
+	for more in ["", "_far"]:
+		var path := "res://models/%s%s.glb" % [who, more]
+		if FileAccess.file_exists(path):
+			bodies.append(Looks.model(path))
+			add_child(bodies[-1])
+			_own_eyes(bodies[-1])
+	rig = Rig.new(bodies[0])
+	show_near(true)
 	rifle = Looks.model("res://models/%s.glb" % about.weapon)
 	add_child(rifle)
 	closer = Grip.new(rifle, WRIST - ELBOW)
@@ -83,6 +79,31 @@ func _ready() -> void:
 	lamp.omni_range = 1.7
 	lamp.position = Vector3(-0.30, 0.93, -0.18)
 	add_child(lamp)
+
+
+func _own_eyes(body: Node3D) -> void:
+	for node: Node in body.find_children("*", "MeshInstance3D", true, false):
+		for i in node.mesh.get_surface_count():
+			var look: ShaderMaterial = node.mesh.surface_get_material(i)
+			var file := look.shader.resource_path.get_file()
+			if file in ["eye.gdshader", "lash.gdshader"] and look not in eyes:
+				eyes.append(look)
+				if file == "eye.gdshader" and about.has("iris"):
+					for k in 5:
+						look.set_shader_parameter("iris_" + ["up", "low", "light", "ring", "rim"][k], about.iris[k])
+
+
+# The full model is only needed for the one whom the player leads, and for close pictures.
+func show_near(near: bool) -> void:
+	var body := bodies[0 if near else -1]
+	for one in bodies:
+		one.visible = one == body
+	rig.skeleton = body.find_children("*", "Skeleton3D", true, false)[0]
+	face = body.find_child("face", true, false)
+
+
+func flinch() -> void:
+	kick = maxf(kick, 0.6)
 
 
 func muzzle() -> Vector3:
@@ -122,7 +143,7 @@ func _live(delta: float) -> void:
 	}
 	for name: String in mood:
 		mood[name] = lerpf(mood[name], wish[name], 1.0 - exp(-14.0 * delta))
-		if face:
+		if face and not Rig.asleep:
 			face.set("blend_shapes/" + name, mood[name])
 	shut = maxf(shut, 0.10 * minf(mood.strain, 1.0) + 0.10 * mood.smile)
 	_tell("shut", shut)

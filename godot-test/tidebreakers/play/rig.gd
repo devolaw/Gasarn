@@ -3,6 +3,8 @@ extends RefCounted
 # Poses a skeleton by saying where things should be. Arms and legs bend by themselves to reach their
 # target, and hair and cloth swing behind the body. No recorded animation is needed.
 
+static var asleep := false # Nothing is drawn now, so the models need not follow.
+
 var skeleton: Skeleton3D
 var rest: Array[Transform3D] = []
 var now: Array[Transform3D] = []
@@ -144,6 +146,8 @@ func swing(delta: float, body: Transform3D, wind: Vector3, push_out: Callable) -
 func finish() -> void:
 	for i in rest.size():
 		now[i] = _follow(i)
+	if asleep:
+		return
 	for i in rest.size():
 		var local := now[i] if parents[i] < 0 else now[parents[i]].affine_inverse() * now[i]
 		skeleton.set_bone_pose_position(i, local.origin)

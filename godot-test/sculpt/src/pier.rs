@@ -28,14 +28,13 @@ fn place(mesh: Mesh, by: Mat3, to: Vec3) -> Mesh {
 
 pub fn pier() -> Vec<Mesh> {
     let mut all = Vec::new();
-    // The wall, in rows of cut stone. A bite is missing where she looks out.
+    // The wall, in rows of cut stone. A bite is missing where each of the three looks out.
     for row in 0..3 {
         for i in 0..9 {
             let seed = (row * 20 + i) as f32;
             let wide = 0.62 + 0.10 * random(vec3(seed, 1.0, 0.0));
             let x = (i as f32 - 4.0) * 0.70 + if row % 2 == 1 { 0.34 } else { 0.0 };
-            let missing =
-                row == 2 && ((-0.75..1.0).contains(&x) || random(vec3(seed, 4.0, 2.0)) > 0.62);
+            let missing = row == 2 && ((-0.75..1.0).contains(&x) || (1.7..2.5).contains(&x.abs()));
             if missing {
                 continue;
             }
@@ -88,10 +87,10 @@ pub fn pier() -> Vec<Mesh> {
     }
     // Sandbags on the wall.
     for (i, (x, y, a)) in [
-        (-1.25, 0.615, 4.0),
+        (-1.38, 0.98, 4.0),
         (1.40, 0.98, -6.0),
-        (2.10, 0.615, 9.0),
-        (-2.15, 0.98, 2.0),
+        (0.72, 0.615, 9.0),
+        (-2.50, 0.615, 2.0),
     ]
     .into_iter()
     .enumerate()

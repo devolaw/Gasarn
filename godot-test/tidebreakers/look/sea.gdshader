@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode specular_disabled; // A low sun would pour a glaring river of light over flat colours.
 #include "light.gdshaderinc"
 varying vec3 world;
 

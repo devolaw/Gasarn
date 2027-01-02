@@ -89,15 +89,38 @@ impl Page {
         }
     }
 
+    /// The picture at half the size: each new dot is the middle of four.
+    fn half(&self) -> Vec<[u8; 4]> {
+        let n = self.size;
+        (0..n * n / 4)
+            .into_par_iter()
+            .map(|i| {
+                let at = i / (n / 2) * 2 * n + i % (n / 2) * 2;
+                std::array::from_fn(|k| {
+                    let sum: u32 = [at, at + 1, at + n, at + n + 1]
+                        .iter()
+                        .map(|a| self.pixels[*a][k] as u32)
+                        .sum();
+                    (sum / 4) as u8
+                })
+            })
+            .collect()
+    }
+
     pub fn png(&self) -> Vec<u8> {
         let mut out = Vec::new();
-        let mut file = png::Encoder::new(&mut out, self.size as u32, self.size as u32);
+        let (size, pixels) = if far() {
+            (self.size / 2, self.half())
+        } else {
+            (self.size, self.pixels.clone())
+        };
+        let mut file = png::Encoder::new(&mut out, size as u32, size as u32);
         file.set_color(png::ColorType::Rgba);
         file.set_depth(png::BitDepth::Eight);
         file.set_compression(png::Compression::Fast);
         let mut writer = file.write_header().expect("the picture has a size");
         writer
-            .write_image_data(self.pixels.as_flattened())
+            .write_image_data(pixels.as_flattened())
             .expect("all pixels are there");
         drop(writer);
         out

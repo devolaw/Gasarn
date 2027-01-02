@@ -8,6 +8,11 @@ use std::{collections::BTreeMap, path::Path};
 pub type Shape<'a> = dyn Fn(Vec3) -> f32 + Sync + 'a;
 pub type Paint<'a> = dyn Fn(Vec3, Vec3) -> Vec3 + Sync + 'a;
 
+/// With `FAR=1` a person is made with far fewer triangles, for the two who stand beside the player.
+pub fn far() -> bool {
+    std::env::var_os("FAR").is_some()
+}
+
 #[derive(Clone, Default)]
 pub struct Mesh {
     pub material: String,
@@ -297,8 +302,7 @@ impl Mesh {
     /// Leaves out triangles where the surface is smooth. `error` is how far it may move, in metres.
     /// Play needs light models: with `LIGHT` the same picture is drawn with a third of the triangles.
     pub fn lighter(mut self, error: f32) -> Mesh {
-        const LIGHT: f32 = 3.0;
-        let error = error * LIGHT;
+        let error = error * if far() { 14.0 } else { 3.0 };
         let indices: Vec<u32> = self.faces.iter().flatten().copied().collect();
         let bytes: Vec<u8> = self
             .points
