@@ -1,0 +1,5 @@
+sounds/
+out/
+.godot/
+target/
+*.uid

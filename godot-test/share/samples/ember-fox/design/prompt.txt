@@ -1,0 +1,1 @@
+Make a pixel art platformer. I am a little fox with a burning tail, running through a haunted forest and jumping on ghosts. At the end, their king wakes up.
