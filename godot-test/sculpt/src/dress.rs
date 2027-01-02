@@ -7,6 +7,7 @@ use crate::model::*;
 use crate::shape::*;
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
+use std::sync::LazyLock;
 
 pub const SHOULDER: Vec3 = vec3(0.122, 1.392, -0.022);
 pub const ELBOW: Vec3 = vec3(0.272, 1.170, -0.032);
@@ -124,25 +125,83 @@ fn on_both(p: Vec3) -> Vec3 {
 
 // ---- shapes
 
+// Height, half width, depth in front, depth behind, middle. The way to describe a body by a table of cuts,
+// and the curves of the leg, follow the MIT licensed https://github.com/andrewtdiz/anime-pilot.
+struct Cuts([Table; 4]);
+
+impl Cuts {
+    fn new(rows: &[[f32; 5]]) -> Cuts {
+        Cuts(std::array::from_fn(|k| {
+            Table::new(&rows.iter().map(|r| (r[0], r[k + 1])).collect::<Vec<_>>())
+        }))
+    }
+
+    /// How far `q` is from an oval at the height `y`. The middle of the oval is at (0, 0) of `q`.
+    fn oval(&self, y: f32, x: f32, z: f32, grow: f32) -> f32 {
+        let w = self.0[0].at(y) + grow;
+        let d = self.0[if z > 0.0 { 1 } else { 2 }].at(y) + grow;
+        let (a, b) = (x / w, z / d);
+        let l = a.hypot(b);
+        let g = (a / w).hypot(b / d);
+        if g < 1e-6 {
+            -w.min(d)
+        } else {
+            l * (l - 1.0) / g
+        }
+    }
+}
+
+static TORSO: LazyLock<Cuts> = LazyLock::new(|| {
+    Cuts::new(&[
+        [0.885, 0.118, 0.066, 0.090, -0.008],
+        [0.925, 0.142, 0.084, 0.106, -0.006],
+        [0.970, 0.139, 0.085, 0.100, -0.004],
+        [1.020, 0.121, 0.079, 0.083, 0.000],
+        [1.070, 0.099, 0.071, 0.068, 0.004],
+        [1.110, 0.085, 0.068, 0.061, 0.006],
+        [1.150, 0.083, 0.070, 0.062, 0.005],
+        [1.200, 0.093, 0.073, 0.069, 0.001],
+        [1.260, 0.106, 0.076, 0.078, -0.006],
+        [1.320, 0.108, 0.071, 0.083, -0.012],
+        [1.370, 0.090, 0.060, 0.073, -0.018],
+        [1.410, 0.055, 0.044, 0.053, -0.022],
+        [1.440, 0.034, 0.034, 0.040, -0.022],
+    ])
+});
+
+// The fifth number of a leg is how far it swings out from the straight line of its bones.
+static LEG: LazyLock<Cuts> = LazyLock::new(|| {
+    Cuts::new(&[
+        [0.090, 0.0300, 0.0270, 0.0310, 0.0000],
+        [0.160, 0.0290, 0.0245, 0.0285, 0.0000],
+        [0.240, 0.0315, 0.0240, 0.0365, 0.0020],
+        [0.320, 0.0390, 0.0255, 0.0510, 0.0055],
+        [0.390, 0.0455, 0.0305, 0.0625, 0.0072],
+        [0.430, 0.0462, 0.0330, 0.0635, 0.0068],
+        [0.470, 0.0438, 0.0330, 0.0605, 0.0040],
+        [0.510, 0.0425, 0.0365, 0.0530, -0.0008],
+        [0.550, 0.0448, 0.0415, 0.0492, -0.0055],
+        [0.590, 0.0468, 0.0480, 0.0488, -0.0055],
+        [0.650, 0.0520, 0.0600, 0.0550, -0.0020],
+        [0.710, 0.0600, 0.0705, 0.0620, 0.0012],
+        [0.770, 0.0672, 0.0785, 0.0700, 0.0026],
+        [0.830, 0.0705, 0.0825, 0.0800, 0.0020],
+        [0.890, 0.0690, 0.0820, 0.0880, 0.0000],
+        [0.930, 0.0650, 0.0790, 0.0860, -0.0020],
+    ])
+});
+
 fn body(p: Vec3) -> f32 {
     let q = on_both(p);
-    let mut d = ellipsoid(p, vec3(0.0, 0.955, -0.014), vec3(0.134, 0.108, 0.100));
+    let y = p.y.clamp(0.885, 1.440);
+    let mut d = TORSO.oval(y, p.x, p.z - TORSO.0[3].at(y), 0.0);
+    d = d.max(0.0).hypot(p.y - y) + d.min(0.0);
     d = melt(
         d,
-        ellipsoid(p, vec3(0.0, 1.105, -0.004), vec3(0.078, 0.120, 0.066)),
-        0.06,
-    );
-    d = melt(
-        d,
-        ellipsoid(p, vec3(0.0, 1.272, -0.014), vec3(0.110, 0.140, 0.084)),
-        0.05,
-    );
-    d = melt(
-        d,
-        ellipsoid(q, vec3(0.047, 1.283, 0.042), vec3(0.052, 0.054, 0.046)),
+        ellipsoid(q, vec3(0.045, 1.283, 0.040), vec3(0.052, 0.054, 0.046)),
         0.045,
     );
-    d = melt(
+    melt(
         d,
         cone(
             q,
@@ -152,28 +211,30 @@ fn body(p: Vec3) -> f32 {
             0.038,
         ),
         0.045,
-    );
-    d
+    )
+}
+
+/// The middle of a leg at a height.
+fn shank(y: f32) -> Vec3 {
+    let (a, b) = if y > KNEE.y {
+        (KNEE, HIP)
+    } else {
+        (ANKLE, KNEE)
+    };
+    let t = (y - a.y) / (b.y - a.y);
+    a.lerp(b, t.max(0.0)) + Vec3::X * LEG.0[3].at(y)
+}
+
+/// The leg, grown by `grow`.
+fn leg_by(q: Vec3, grow: f32) -> f32 {
+    let y = q.y.clamp(0.090, 0.930);
+    let c = shank(y);
+    let d = LEG.oval(y, q.x - c.x, q.z - c.z, grow);
+    (d.max(0.0).hypot(q.y - y) + d.min(0.0)) * 0.96
 }
 
 fn leg(q: Vec3) -> f32 {
-    let mut d = cone(
-        q,
-        HIP + vec3(0.0, 0.0, 0.0),
-        KNEE + vec3(0.0, 0.02, 0.0),
-        0.0775,
-        0.0440,
-    );
-    d = melt(
-        d,
-        cone(q, KNEE, ANKLE + vec3(0.0, 0.05, 0.0), 0.0400, 0.0245),
-        0.02,
-    );
-    melt(
-        d,
-        ellipsoid(q, vec3(0.089, 0.375, -0.024), vec3(0.0425, 0.115, 0.046)),
-        0.03,
-    )
+    leg_by(q, 0.0)
 }
 
 /// The dark suit, with a high collar and a little roundness where the legs begin.
@@ -185,7 +246,7 @@ fn suit(p: Vec3) -> f32 {
         0.046,
         0.0375,
     );
-    let d = melt(body(p), leg(on_both(p)), 0.028);
+    let d = melt(body(p), leg(on_both(p)), 0.016);
     melt(
         both(d, p.y - 1.45, 0.01),
         both(collar, p.y - 1.474, 0.004),
@@ -335,51 +396,100 @@ fn hand(q: Vec3) -> f32 {
     melt(d, thumb, 0.012)
 }
 
-/// The boot: a slim shaft, a wide rim at the knee, and a foot with a heel.
+/// The boot: a shaft that stands a little away from the leg, soft folds at the ankle, and a strong foot.
 fn boot(q: Vec3) -> f32 {
-    let mut d = both(leg(q) - 0.007, q.y - 0.452, 0.003);
+    let loose = 0.0065 + 0.0055 * step(0.24, 0.13, q.y) + 0.004 * step(0.38, 0.45, q.y);
+    let crease = 0.0022
+        * ((q.y * 190.0 + (q.z - ANKLE.z) * 46.0).sin() * 0.5 + 0.5)
+        * step(0.20, 0.15, q.y)
+        * step(0.088, 0.115, q.y);
+    let mut d = both(leg_by(q, loose) - crease, q.y - 0.452, 0.003);
     let heel = ellipsoid(
         q,
-        ANKLE + vec3(0.0, -0.028, -0.012),
-        vec3(0.029, 0.045, 0.036),
+        ANKLE + vec3(0.0, -0.030, -0.010),
+        vec3(0.0345, 0.052, 0.0410),
     );
     let arch = cone(
         q,
-        ANKLE + vec3(0.001, -0.015, 0.012),
-        vec3(0.097, 0.034, 0.090),
-        0.032,
-        0.0265,
+        ANKLE + vec3(0.001, -0.006, 0.014),
+        vec3(0.097, 0.050, 0.088),
+        0.0375,
+        0.0320,
     );
-    let toe = ellipsoid(q, vec3(0.098, 0.030, 0.103), vec3(0.033, 0.026, 0.045));
+    let toe = ellipsoid(q, vec3(0.099, 0.046, 0.101), vec3(0.0400, 0.0345, 0.0500));
     d = melt(d, melt(melt(heel, arch, 0.02), toe, 0.02), 0.03);
-    both(d, 0.024 - q.y, 0.003)
+    both(d, 0.030 - q.y, 0.003)
 }
 
-fn sole(q: Vec3) -> f32 {
+/// How far a place is from the edge of the foot, seen from above.
+fn foot_print(q: Vec3) -> f32 {
     let flat = vec3(q.x, 0.0, q.z);
     let front = cone(
         flat,
-        vec3(0.094, 0.0, 0.050),
-        vec3(0.099, 0.0, 0.108),
-        0.0330,
-        0.0350,
+        vec3(0.095, 0.0, 0.052),
+        vec3(0.100, 0.0, 0.110),
+        0.0395,
+        0.0410,
     );
     let back = cone(
         flat,
         vec3(0.090, 0.0, -0.036),
-        vec3(0.090, 0.0, -0.014),
-        0.0300,
-        0.0290,
+        vec3(0.092, 0.0, 0.040),
+        0.0345,
+        0.0330,
     );
-    let middle = cone(
-        flat,
-        vec3(0.090, 0.0, -0.02),
-        vec3(0.096, 0.0, 0.06),
-        0.0240,
-        0.0260,
-    );
-    let low = (front.min(back)).max((q.y - 0.013).abs() - 0.013);
-    low.min(middle.min(front).min(back).max((q.y - 0.022).abs() - 0.006)) - 0.001
+    melt(front, back, 0.02)
+}
+
+/// A thick sole with a heel block and cuts for grip.
+fn sole(q: Vec3) -> f32 {
+    let print = foot_print(q);
+    let up = 0.004 * step(0.09, 0.15, q.z); // The toes point up a little.
+    let plate = both(print, (q.y - 0.0285 - up).abs() - 0.0075, 0.002);
+    let grip = both(print + 0.0025, (q.y - 0.0110 - up).abs() - 0.0110, 0.002);
+    let arch = boxy(q, vec3(0.09, 0.004, 0.020), vec3(0.08, 0.014, 0.017), 0.005);
+    let cuts = ((q.z * 52.0).fract() - 0.5).abs() / 52.0 - 0.0026;
+    let cuts = both(cuts, 0.026 - (q.x - 0.096).abs(), 0.001).max(q.y - 0.012);
+    plate.min(carve(carve(grip, arch, 0.002), cuts, 0.001))
+}
+
+/// A cap of thick leather over the toes.
+fn toe_cap(q: Vec3) -> f32 {
+    let line = 0.098 + 9.0 * (q.x - 0.099).powi(2) - 0.35 * (q.y - 0.04);
+    both(
+        (boot(q) - 0.0015).abs() - 0.0028,
+        (line - q.z).max(0.034 - q.y).max(q.y - 0.092),
+        0.002,
+    )
+}
+
+/// Straps around the boot: where they are, and their half width.
+const STRAPS: [(f32, f32); 3] = [(0.122, 0.0085), (0.262, 0.0080), (0.345, 0.0080)];
+
+fn straps(q: Vec3) -> f32 {
+    let d = STRAPS
+        .iter()
+        .map(|(at, w)| (q.y - at + 0.16 * (q.z - ANKLE.z)).abs() - w)
+        .fold(f32::MAX, f32::min);
+    both((boot(q) - 0.0020).abs() - 0.0028, d, 0.0015)
+}
+
+/// Armour that follows the knee: a large plate, and a small one above it.
+fn knee_plate(q: Vec3) -> f32 {
+    let c = shank(q.y);
+    let x = (q.x - c.x).abs();
+    let y = q.y - 0.508;
+    let big = (x - 0.036)
+        .max(x * 0.62 + y.abs() * 0.78 - 0.0500)
+        .max(y - 0.046);
+    let y = q.y - 0.583;
+    let small = (x - 0.034)
+        .max(x * 0.5 - y * 0.86 - 0.030)
+        .max(y.abs() - 0.0165);
+    let form = big.min(small);
+    // A ridge in the middle catches the light.
+    let skin = leg_by(q, 0.0) - 0.0120 - 0.0100 * step(0.030, 0.0, x);
+    both(skin.abs() - 0.0035, form.max(-(q.z - c.z)), 0.0025)
 }
 
 // ---- paint
@@ -613,6 +723,13 @@ fn tails(page: &mut Page) -> Vec<Mesh> {
             if band(edge, 0.028, 0.0011) {
                 c = rgb(CREAM);
             }
+            // Her number, large, on the left side.
+            let at = vec2((0.55 - q) * 0.34, (0.60 - v) * 0.40);
+            if side > 0.0 && print("07", at, 0.085) == Some(true)
+                || side > 0.0 && print("TIDE WATCH", at + Vec2::Y * 0.058, 0.014) == Some(true)
+            {
+                c = rgb(CREAM);
+            }
             (c, bias)
         };
         let inside = |u: f32, v: f32| -> Ink {
@@ -635,13 +752,16 @@ fn tails(page: &mut Page) -> Vec<Mesh> {
 /// A high collar that stands away from the neck.
 fn collar(page: &mut Page) -> Vec<Mesh> {
     let at = |u: f32, v: f32| {
-        let a = mix(-2.35, 2.35, u); // 0 is behind her.
-        let front = step(1.2, 2.35, a.abs());
-        let r = mix(0.066, 0.094, v.powf(0.8)) + 0.020 * front * v;
-        let high = mix(0.088, 0.060, front);
+        let a = mix(-2.12, 2.12, u); // 0 is behind her.
+        let front = step(1.0, 2.12, a.abs());
+        let tip = (1.0 - ((a.abs() - 1.80) / 0.32).max(0.0).powi(2))
+            .max(0.0)
+            .sqrt();
+        let r = mix(0.066, 0.094, v.powf(0.8)) + 0.008 * front * v;
+        let high = mix(0.088, 0.066, front) * mix(0.25, 1.0, tip);
         vec3(
             a.sin() * r * 1.10,
-            1.416 - 0.028 * front + high * v,
+            1.416 - 0.020 * front + high * v,
             -0.018 - a.cos() * r * 0.98 + 0.010 * front,
         )
     };
@@ -660,6 +780,37 @@ fn collar(page: &mut Page) -> Vec<Mesh> {
     let inside =
         move |u: f32, v: f32| -> Ink { (rgb(if edge(u, v) < 0.004 { NAVY } else { CREAM }), 0.47) };
     sheet_pair(page, (18, 70), (900, 180), &at, &inside, &out, 0.006)
+}
+
+/// Letters of a small block font, as rows of five points from the top.
+fn letter(c: char) -> [u8; 7] {
+    match c {
+        'A' => [14, 17, 17, 31, 17, 17, 17],
+        'C' => [14, 17, 16, 16, 16, 17, 14],
+        'D' => [30, 17, 17, 17, 17, 17, 30],
+        'E' => [31, 16, 16, 30, 16, 16, 31],
+        'H' => [17, 17, 17, 31, 17, 17, 17],
+        'I' => [14, 4, 4, 4, 4, 4, 14],
+        'T' => [31, 4, 4, 4, 4, 4, 4],
+        'W' => [17, 17, 17, 21, 21, 27, 17],
+        '0' => [14, 17, 17, 17, 17, 17, 14],
+        '7' => [31, 1, 1, 2, 4, 4, 4],
+        _ => [0; 7],
+    }
+}
+
+/// Is this place inside the printed text? `at` is from its middle, and `high` is the size of a letter.
+fn print(text: &str, at: Vec2, high: f32) -> Option<bool> {
+    let dot = high / 7.0;
+    let n = text.chars().count() as f32;
+    let x = (at.x + at.y * 0.16) / dot + n * 3.0 - 0.5; // A little slanted.
+    let y = 3.5 - at.y / dot;
+    if x < 0.0 || !(0.0..7.0).contains(&y) {
+        return None;
+    }
+    let c = text.chars().nth((x / 6.0) as usize)?;
+    let column = (x % 6.0) as usize;
+    Some(column < 5 && letter(c)[y as usize] >> (4 - column) & 1 == 1)
 }
 
 /// The sign on her back: a lighthouse in a ring, with two beams.
@@ -790,7 +941,7 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         let mut bias = 0.5;
         let front = p.z > -0.01;
         // A lighter part in the middle, which makes her look slim, with a thin bright line around it.
-        let waist = mix(0.030, 0.062, step(1.10, 1.30, p.y)) + 0.030 * step(1.06, 0.98, p.y);
+        let waist = mix(0.030, 0.062, step(1.10, 1.30, p.y)) * step(0.885, 1.04, p.y);
         if front && p.y > 0.90 && p.y < 1.425 {
             if q.x < waist {
                 c = rgb(0x3d5288);
@@ -802,13 +953,23 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
                 c = rgb(DEEP);
             }
         }
-        if p.y < 1.065 {
-            let side = band(p.z, -0.004, 0.017) && q.x > 0.085;
-            if side && p.y < 0.90 {
+        if p.y < 1.00 {
+            // Panels that follow the muscles, as on real sports clothes.
+            let c0 = shank(p.y.min(0.93));
+            let turn = (q.x - c0.x).atan2(p.z - c0.z); // 0 in front, positive outside.
+            let edge = mix(0.55, 1.25, step(0.56, 0.90, p.y));
+            let end = mix(2.5, 2.1, step(0.56, 0.90, p.y));
+            if turn > edge && turn < end {
+                c = rgb(0x3d5288);
+            }
+            if band(turn, edge, 0.035) {
+                c = rgb(SEA);
+            }
+            if band(turn, edge + 0.16, 0.05) && p.y > 0.60 && p.y < 0.86 {
                 c = rgb(CREAM);
             }
-            if p.y < 0.90 && q.x > 0.085 && band((p.z + 0.004).abs(), 0.020, 0.0016) {
-                c = rgb(SEA);
+            if band(turn, -1.55, 0.02) {
+                c = rgb(DEEP);
             }
         }
         if p.y > 1.462 {
@@ -862,27 +1023,45 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         let q = on_both(p);
         let mut c = rgb(AMBER);
         if p.z < -0.02
-            && let Some(sign) = emblem(vec2(-p.x, p.y - 1.298) / 0.062)
+            && let Some(sign) = emblem(vec2(-p.x, p.y - 1.305) / 0.056)
         {
             return (rgb(sign), 0.5);
         }
         // A band across the chest and the back.
         let y = p.y - 0.10 * (q.x - 0.06).max(0.0);
-        if p.z > -0.02 && band(y, 1.222, 0.0100) || p.z <= -0.02 && band(y, 1.205, 0.0100) {
+        if p.z > -0.02 && band(y, 1.222, 0.0100) || p.z <= -0.02 && band(y, 1.222, 0.0115) {
             c = rgb(CREAM);
         }
-        let to = if p.z > -0.02 { y - 1.222 } else { y - 1.205 };
-        if band(to.abs(), 0.0118, 0.0015) {
+        // A cream yoke over the shoulders, and a pocket with a flap on each side of the chest.
+        let yoke = p.y - 1.368 + 0.20 * (q.x - 0.05).max(0.0);
+        if yoke > 0.0 {
+            c = rgb(if yoke < 0.0018 { NAVY } else { CREAM });
+        }
+        if p.z > 0.0 && !band(q.x, 0.0, 0.066) {
+            let a = vec2((q.x - 0.098).abs() - 0.017, (p.y - 1.262).abs() - 0.0205);
+            let box_edge = a.x.max(a.y);
+            let flap = p.y - 1.269 - 0.25 * (q.x - 0.098).abs();
+            if box_edge < 0.0 && (box_edge > -0.0011 || flap.abs() < 0.0008) {
+                c = rgb(0x9c470c);
+            }
+            if p.x > 0.0 && flap > 0.002 && box_edge < -0.004 && band(p.y, 1.2775, 0.0015) {
+                c = rgb(CREAM);
+            }
+        }
+        if p.z < -0.02 {
+            let at = vec2(-p.x, p.y - 1.2225);
+            if let Some(true) = print("TIDE WATCH", at, 0.0085) {
+                c = rgb(NAVY);
+            }
+        }
+        let to = y - 1.222;
+        if band(to.abs(), if p.z > -0.02 { 0.0118 } else { 0.0133 }, 0.0015) {
             c = rgb(NAVY);
         }
-        if band(q.x, 0.118, 0.0009) && p.y > 1.24 {
+        if band(q.x, 0.118, 0.0009) && p.y > 1.24 && p.y < 1.35 {
             c = rgb(0xb8580f);
         }
-        let bias = fold_ink(q, vec3(0.115, 1.30, 0.06), 0.045).min(fold_ink(
-            q,
-            vec3(0.115, 1.27, -0.09),
-            0.05,
-        ));
+        let bias = 0.5;
         (c, bias)
     };
     all.push((
@@ -1031,6 +1210,18 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         if band((t - 0.128).abs(), 0.0125, 0.0014) {
             c = rgb(NAVY);
         }
+        // The cream yoke of the jacket goes on over the shoulder.
+        let yoke = p.y - 1.368 + 0.20 * (p.x - 0.05).max(0.0);
+        if t < 0.030 && yoke > 0.0 {
+            c = rgb(if yoke < 0.0018 { NAVY } else { CREAM });
+        }
+        // The sign of the keepers on the upper arm.
+        let out = vec3(0.80, 0.55, 0.0).normalize();
+        if (p - SHOULDER - up * t).dot(out) > 0.0
+            && let Some(sign) = emblem(vec2(p.z - SHOULDER.z + 0.008, 0.076 - t) / 0.027)
+        {
+            return (rgb(sign), 0.5);
+        }
         if s > 0.160 {
             c = rgb(if s < 0.163 { NAVY } else { CREAM });
         }
@@ -1048,7 +1239,13 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
     pair(mesh, &["forearm.l"], &["forearm.r"]);
     let glove = |p: Vec3, _: Vec3| {
         let s = (p - WRIST).dot(arm_way());
-        rgb(if s < 0.004 { NAVY } else { 0x34446f })
+        rgb(if s < 0.004 {
+            NAVY
+        } else if s > 0.080 {
+            DEEP
+        } else {
+            0x34446f
+        })
     };
     pair(
         skin("toon", &hand, low, high, 0.0015, &glove)
@@ -1058,47 +1255,50 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
         &["hand.r"],
     );
 
-    let (low, high) = (vec3(0.005, 0.0, -0.11), vec3(0.16, 0.47, 0.17));
+    let (low, high) = (vec3(0.005, 0.0, -0.13), vec3(0.17, 0.48, 0.18));
     let mesh = skin("toon", &boot, low, high, 0.0024, &|_, _| Vec3::ONE).lighter(0.00006);
     let boot_ink = |p: Vec3| -> Ink {
         let mut c = rgb(CREAM);
+        let x = p.x - shank(p.y).x;
+        let front = p.z > shank(p.y).z;
         // A dark tongue with laces runs down the front.
-        let x = p.x - mix(0.095, 0.087, step(0.05, 0.45, p.y));
-        let front = p.z > ANKLE.z + 0.01;
-        let wide = mix(0.013, 0.019, step(0.1, 0.42, p.y));
-        if front && p.y > 0.066 && p.y < 0.405 {
+        let wide = mix(0.013, 0.018, step(0.1, 0.42, p.y));
+        if front && p.y > 0.085 && p.y < 0.405 {
             if x.abs() < wide {
-                let k = ((p.y - 0.7 * x.abs()) * 42.0).fract();
-                c = rgb(if k < 0.22 { CREAM } else { NAVY });
+                let k = ((p.y - 0.7 * x.abs()) * 44.0).fract();
+                c = rgb(if k < 0.20 { CREAM } else { NAVY });
             }
             if band(x.abs(), wide, 0.0014) {
                 c = rgb(DEEP);
             }
         }
-        if p.y > 0.418 {
-            c = rgb(if p.y < 0.4215 { NAVY } else { AMBER });
+        // The edge of the shaft is turned over.
+        let rim = 0.412 + 0.030 * step(0.0, 0.05, p.z - shank(p.y).z);
+        if p.y > rim {
+            c = rgb(if p.y < rim + 0.0032 { NAVY } else { AMBER });
         }
-        if band(p.y, 0.118, 0.0085) {
-            c = rgb(if band(p.y, 0.118, 0.0068) {
-                AMBER
-            } else {
-                NAVY
-            });
-        }
-        // A dark panel at the back, with a bright seam.
-        let back = (ANKLE.z - 0.004 - 0.010 * step(0.1, 0.4, p.y)) - p.z;
-        if p.y > 0.128 && p.y < 0.412 {
-            if back > 0.012 {
+        // A seam goes up each side, and a dark panel covers the calf.
+        let back = shank(p.y).z - 0.010 - p.z;
+        if p.y > 0.115 && p.y < rim {
+            if back > 0.004 {
                 c = rgb(NAVY);
-            } else if back > 0.008 {
+            } else if back > 0.0 {
                 c = rgb(SEA);
             }
         }
-        // The cap of the toe and the back of the heel.
-        if p.y < 0.052 && (p.z > 0.100 - 0.2 * p.y || p.z < -0.038) {
-            c = rgb(NAVY);
+        if p.y < 0.115 {
+            let heel = p.z + 0.030 + 0.25 * (p.y - 0.03);
+            if heel < 0.0 {
+                c = rgb(NAVY);
+            } else if heel < 0.0016 || band(p.y, 0.072 - 0.10 * (p.z - 0.02), 0.0009) && p.z < 0.09
+            {
+                c = rgb(0x9a8f86);
+            }
         }
-        let bias = fold_ink(p, ANKLE + vec3(0.0, 0.07, 0.0), 0.045);
+        let crease = ((p.y * 190.0 + (p.z - ANKLE.z) * 46.0).sin() * 0.5 + 0.5)
+            * step(0.20, 0.15, p.y)
+            * step(0.088, 0.115, p.y);
+        let bias = if crease > 0.72 { 0.24 } else { 0.5 };
         (c, bias)
     };
     pair(
@@ -1109,32 +1309,84 @@ pub fn dress(page: &mut Page) -> Vec<(Mesh, Vec<&'static str>)> {
     let mesh = skin(
         "toon",
         &sole,
-        vec3(0.03, -0.006, -0.09),
-        vec3(0.16, 0.05, 0.17),
+        vec3(0.03, -0.006, -0.10),
+        vec3(0.17, 0.05, 0.18),
         0.0017,
-        &|p, _| rgb(if p.y > 0.016 { AMBER } else { DEEP }),
+        &|p, _| rgb(if p.y > 0.0215 { AMBER } else { DEEP }),
     );
     pair(
         mesh.lighter(0.00008).inked(page.white()),
         &["foot.l"],
         &["foot.r"],
     );
-    let c = KNEE + vec3(0.0, -0.004, 0.050);
-    let guard = move |q: Vec3| {
-        // A shield with five corners and a ridge in the middle.
-        let p = q - c;
-        let x = p.x.abs();
-        let form = (x - 0.030)
-            .max(x * 0.60 + p.y.abs() * 0.80 - 0.0400)
-            .max(p.y - 0.034);
-        let front = p.z + x * 0.42 + p.y * p.y * 3.0 - 0.012;
-        both(form, both(front, -front - 0.007, 0.001), 0.003)
-    };
-    pair(
-        thing(page, &guard, c, 0.065, 0.0015, &brass),
-        &["shin.l", "thigh.l"],
-        &["shin.r", "thigh.r"],
-    );
+    #[allow(clippy::type_complexity)] // A table, and not a type for other code.
+    let small: [(&Shape, f32, &Paint, &[&'static str], &[&'static str]); 3] = [
+        (
+            &knee_plate,
+            0.0017,
+            &|p, _| {
+                let x = (p.x - shank(p.y).x).abs();
+                let low = (x * 0.62 + (p.y - 0.508).abs() * 0.78 - 0.0500).max(x - 0.036);
+                let edge = p.y < 0.56 && low > -0.0055;
+                rgb(if p.y > 0.56 {
+                    DEEP
+                } else if edge {
+                    AMBER
+                } else {
+                    CREAM
+                })
+            },
+            &["shin.l", "thigh.l"],
+            &["shin.r", "thigh.r"],
+        ),
+        (
+            &straps,
+            0.0017,
+            &|_, _| rgb(0x6b4226),
+            &["shin.l", "foot.l"],
+            &["shin.r", "foot.r"],
+        ),
+        (
+            &toe_cap,
+            0.0017,
+            &|_, _| rgb(NAVY),
+            &["foot.l"],
+            &["foot.r"],
+        ),
+    ];
+    for (shape, cell, paint, left, right) in small {
+        let mesh = skin(
+            "toon",
+            shape,
+            vec3(0.02, 0.0, -0.13),
+            vec3(0.17, 0.64, 0.17),
+            cell,
+            paint,
+        );
+        pair(mesh.lighter(0.00008).inked(page.white()), left, right);
+    }
+    for (at, _) in STRAPS {
+        // A buckle on the outer side of each strap.
+        let c = shank(at);
+        let out = vec3(0.90, 0.0, 0.44).normalize();
+        let mut t = 0.02;
+        while boot(c + out * t) < 0.0045 && t < 0.1 {
+            t += 0.0005;
+        }
+        let c = c + out * t - Vec3::Y * 0.16 * (c.z + out.z * t - ANKLE.z);
+        let back = turn(0.0, out.x.atan2(out.z).to_degrees(), 0.0).transpose();
+        let shape = move |p: Vec3| {
+            let q = back * (p - c);
+            let plate = boxy(q, Vec3::ZERO, vec3(0.0110, 0.0125, 0.0026), 0.002);
+            let hole = boxy(q, Vec3::ZERO, vec3(0.0065, 0.0078, 0.0060), 0.001);
+            carve(plate, hole, 0.001).min(boxy(q, Vec3::ZERO, vec3(0.0018, 0.0100, 0.0022), 0.001))
+        };
+        pair(
+            thing(page, &shape, c, 0.022, 0.0011, &brass),
+            &["shin.l", "foot.l"],
+            &["shin.r", "foot.r"],
+        );
+    }
     all
 }
 

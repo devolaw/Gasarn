@@ -6,9 +6,9 @@ use crate::shape::*;
 use glam::{Vec3, vec3};
 use std::f32::consts::PI;
 
-const LIGHT: u32 = 0xdfe6f4;
-const MIDDLE: u32 = 0xbccae6;
-const ROOT: u32 = 0x9aabcd;
+const LIGHT: u32 = 0xcdd9f0;
+const MIDDLE: u32 = 0xaebfe2;
+const ROOT: u32 = 0x8b9dca;
 const TIP: u32 = 0x45c3cf;
 const UNDER: u32 = 0x5d6c98;
 
@@ -67,8 +67,8 @@ fn ink(seed: f32, look: Look) -> impl Fn(f32, f32) -> Ink + Sync {
             if sign > 0.55 {
                 c = blend(
                     c,
-                    c * vec3(0.70, 0.76, 0.86),
-                    0.8 * step(0.012, 0.0, d) * step(0.0, 0.01, wide),
+                    c * vec3(0.72, 0.78, 0.88),
+                    0.55 * step(0.012, 0.0, d) * step(0.0, 0.01, wide),
                 );
             } else {
                 c = blend(
@@ -124,18 +124,18 @@ pub fn fringe(page: &mut Page) -> Vec<Mesh> {
     #[allow(clippy::type_complexity)] // A table, and not a type for other code.
     // Where, half width in degrees, lowest place, bend in degrees, height above, tip, pieces, upper layer?
     let locks: [(f32, f32, f32, f32, f32, f32, usize, bool); 12] = [
-        (40.0, 11.5, -0.420, 17.0, 0.060, 0.24, 2, true),
-        (23.0, 9.5, -0.200, 13.0, 0.030, 0.28, 1, true),
-        (7.0, 10.5, -0.285, -9.0, 0.072, 0.20, 1, true),
-        (-7.0, 9.0, -0.170, -12.0, 0.034, 0.28, 1, true),
-        (-20.0, 11.5, -0.300, -15.0, 0.070, 0.24, 2, true),
-        (-37.0, 11.5, -0.440, -17.0, 0.040, 0.24, 2, true),
-        (47.0, 9.0, -0.360, 15.0, 0.020, 0.40, 1, false),
-        (32.0, 9.0, -0.130, 12.0, 0.000, 0.60, 2, false),
-        (16.0, 9.0, -0.070, 3.0, 0.000, 0.60, 2, false),
-        (1.0, 9.0, -0.080, -9.0, 0.000, 0.60, 2, false),
-        (-14.0, 9.0, -0.080, -12.0, 0.000, 0.60, 2, false),
-        (-29.0, 9.0, -0.150, -14.0, 0.000, 0.60, 2, false),
+        (40.0, 11.5, -0.420, 17.0, 0.060, 0.10, 1, true),
+        (23.0, 9.5, -0.200, 13.0, 0.030, 0.12, 1, true),
+        (7.0, 10.5, -0.285, -9.0, 0.072, 0.08, 1, true),
+        (-7.0, 9.0, -0.170, -12.0, 0.034, 0.12, 1, true),
+        (-20.0, 11.5, -0.300, -15.0, 0.070, 0.10, 2, true),
+        (-37.0, 11.5, -0.440, -17.0, 0.040, 0.10, 1, true),
+        (47.0, 9.0, -0.360, 15.0, 0.020, 0.10, 1, false),
+        (32.0, 9.0, -0.130, 12.0, 0.000, 0.14, 1, false),
+        (16.0, 9.0, -0.070, 3.0, 0.000, 0.14, 1, false),
+        (1.0, 9.0, -0.080, -9.0, 0.000, 0.14, 1, false),
+        (-14.0, 9.0, -0.080, -12.0, 0.000, 0.14, 1, false),
+        (-29.0, 9.0, -0.150, -14.0, 0.000, 0.14, 1, false),
     ];
     for (i, (at, wide, end, bend, lift, tip, split, top)) in locks.into_iter().enumerate() {
         let seed = i as f32 + 1.0;
@@ -191,7 +191,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         let q = (p - HEAD) / UNIT;
         let ball = ellipsoid(q, vec3(0.0, 0.10, -0.06), vec3(0.755, 0.93, 0.87));
         let face = boxy(q, vec3(0.0, -0.75, 0.78), vec3(1.0, 1.02, 0.88), 0.18);
-        let low = -0.42 - q.y;
+        let low = mix(-0.40, -0.62, step(0.1, -0.5, q.z)) - q.y;
         carve(both(ball, low, 0.06), face, 0.05) * UNIT
     };
     let mut cap = skin(
@@ -200,10 +200,10 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
         world(vec3(-0.95, -0.6, -1.1)),
         world(vec3(0.95, 1.2, 1.0)),
         0.0034,
-        &|_, _| rgb(UNDER),
+        &|_, _| rgb(ROOT),
     )
     .inked(under);
-    cap.shade.fill(0.35);
+    cap.shade.fill(0.85);
     all.push(cap.lighter(0.0002).calm(round, 0.6));
     // Swept back from the face and up from the neck, into the knot.
     let heart = vec3(0.0, 0.10, -0.06);
@@ -233,12 +233,12 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
     for (i, (phi, up, wide, top)) in starts.into_iter().enumerate() {
         let seed = 20.0 + i as f32;
         let look = Look {
-            top: if top { MIDDLE } else { UNDER },
-            low: if top { LIGHT } else { UNDER },
-            end: if top { MIDDLE } else { UNDER },
+            top: if top { MIDDLE } else { ROOT },
+            low: if top { LIGHT } else { ROOT },
+            end: if top { MIDDLE } else { ROOT },
             fade: 0.7,
             shine: if top { 0.42 } else { -1.0 },
-            dark: if top { 0.0 } else { 0.9 },
+            dark: if top { 0.0 } else { 0.35 },
         };
         let tile = page.tile(130, 260, ink(seed, look));
         let (a, e) = (phi.to_radians(), up.to_radians());
@@ -257,8 +257,8 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
             Lock {
                 wide,
                 thick: 0.05,
-                bulge: 0.052,
-                root: 0.72,
+                bulge: 0.030,
+                root: 0.42,
                 taper: 0.55,
                 tip: 0.35,
                 split: 1,
@@ -284,8 +284,8 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
     for side in [1.0f32, -1.0] {
         let long = if side > 0.0 { 1.0 } else { 0.86 };
         for (i, (phi, wide, end, out, fwd, lift, top)) in [
-            (60.0, 0.165, -1.42, 0.03, 0.04, 0.080, true),
-            (76.0, 0.130, -1.75, 0.09, -0.06, 0.045, true),
+            (58.0, 0.200, -1.50, 0.04, 0.05, 0.080, true),
+            (75.0, 0.165, -1.95, 0.10, -0.04, 0.045, true),
             (86.0, 0.150, -1.05, 0.00, -0.12, 0.010, false),
         ]
         .into_iter()
@@ -334,7 +334,7 @@ pub fn hair(page: &mut Page) -> Vec<Mesh> {
                     root: 0.9,
                     taper: 0.38,
                     tip: 0.05,
-                    split: 2,
+                    split: if i == 1 { 2 } else { 1 },
                     step: 0.20,
                     round: 1.0,
                     slant: 0.0,

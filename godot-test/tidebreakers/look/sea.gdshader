@@ -23,12 +23,17 @@ void vertex() {
 
 void fragment() {
 	vec2 p = world.xz;
-	float e = 0.10;
+	float e = 0.35;
 	float h = wave(p, TIME);
-	vec3 n = normalize(vec3(h - wave(p + vec2(e, 0.0), TIME), e / 0.8, h - wave(p + vec2(0.0, e), TIME)));
+	vec3 n = normalize(vec3(h - wave(p + vec2(e, 0.0), TIME), e / 0.5, h - wave(p + vec2(0.0, e), TIME)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	float foam = smoothstep(0.62, 0.86, h + 0.25 * (noise3(vec3(p * 3.0, TIME * 0.5)) - 0.5));
-	ALBEDO = mix(vec3(0.008, 0.030, 0.036), vec3(0.42, 0.50, 0.52), foam * 0.55);
-	ROUGHNESS = mix(0.10, 0.8, foam);
-	SPECULAR = 0.6;
+	// Water in flat colours: deep, middle, the thin green top of a wave, and foam as white strokes.
+	float w = clamp(fwidth(h), 0.004, 0.2);
+	vec3 color = mix(vec3(0.010, 0.060, 0.095), vec3(0.018, 0.105, 0.140), smoothstep(0.38 - w, 0.38 + w, h));
+	color = mix(color, vec3(0.050, 0.210, 0.225), smoothstep(0.58 - w, 0.58 + w, h));
+	float line = h + 0.10 * (noise3(vec3(p * 2.2, TIME * 0.4)) - 0.5);
+	float foam = smoothstep(0.735 - w, 0.735 + w, line);
+	ALBEDO = mix(color, vec3(0.62, 0.72, 0.74), foam);
+	ROUGHNESS = mix(0.22, 0.95, foam);
+	SPECULAR = 0.35;
 }

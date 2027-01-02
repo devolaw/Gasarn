@@ -16,6 +16,10 @@ var kick := 0.0
 var clock := 0.0
 var head_to := Vector3.INF # Where the eyes look. Infinite means along the rifle.
 var flash := OmniLight3D.new()
+var next_blink := 1.1
+var blink := 9.0 # Seconds since the last blink began.
+var was_to := Vector3.INF
+var gaze := Vector3.ZERO # Where the head looks now. The eyes are quicker than the head.
 
 
 func _ready() -> void:
@@ -63,7 +67,21 @@ func _physics_process(delta: float) -> void:
 	pose(delta)
 
 
+# 0.075 s down, 0.10 s shut and 0.18 s up, at uneven times, and always when she looks elsewhere.
+func _blink(delta: float) -> void:
+	next_blink -= delta
+	blink += delta
+	if next_blink < 0.0 or (head_to == Vector3.INF) != (was_to == Vector3.INF):
+		blink = 0.0
+		next_blink = 2.0 + 2.4 * absf(sin(clock * 7.7))
+	was_to = head_to
+	var shut := smoothstep(0.0, 0.075, blink) * (1.0 - smoothstep(0.175, 0.355, blink))
+	Looks.tell("eye", "shut", shut)
+	Looks.tell("lash", "shut", shut)
+
+
 func pose(delta: float) -> void:
+	_blink(delta)
 	var low := duck * duck * (3.0 - 2.0 * duck)
 	var breath := sin(clock * 1.7)
 	var push := kick * kick
@@ -102,11 +120,14 @@ func pose(delta: float) -> void:
 	_hold("r", -1.0, rifle.transform * Vector3(0, -0.030, -0.022), forward * Vector3(0, 0.95, 0.30), forward * Vector3(1, 0, 0), Vector3(-0.9, -0.62, -0.25))
 	_hold("l", 1.0, rifle.transform * Vector3(0, 0.014, 0.265), forward * Vector3(0.10, 0, 1), forward * Vector3(-0.25, 1, 0), Vector3(0.55, -0.9, 0.05))
 	# She looks along the rifle, or at something else.
-	var look := way
+	var look := way.lerp((target - Vector3(0, 1.58 - low * 0.5, 0)).normalized(), 1.0 - ready_to_shoot).normalized()
 	if head_to != Vector3.INF:
 		look = (to_local(head_to) - rig.at("head").origin - Vector3(0, 0.06, 0)).normalized()
 	look = look.lerp(Vector3(0.1, -0.2, 1.0).normalized(), low * 0.7).normalized()
-	var face := Basis.looking_at(-look, Vector3.UP)
+	gaze = look if gaze == Vector3.ZERO else gaze.slerp(look, 1.0 - exp(-7.0 * delta)).normalized()
+	var face := Basis.looking_at(-gaze, Vector3.UP)
+	var ahead := face.inverse() * look
+	Looks.tell("eye", "ahead", Vector2(clampf(ahead.x * 0.16, -0.05, 0.05), clampf(ahead.y * 0.12, -0.03, 0.03)))
 	var tilt := 0.13 * ready_to_shoot * (0.0 if head_to != Vector3.INF else 1.0)
 	var neck := rig.at("neck")
 	rig.place("neck", Transform3D(neck.basis.slerp(face, 0.45).orthonormalized(), neck.origin))

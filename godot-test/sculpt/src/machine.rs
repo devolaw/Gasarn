@@ -350,7 +350,7 @@ pub fn crab_bones() -> Vec<Bone> {
 fn bell(p: Vec3) -> f32 {
     let q = p - BELL;
     let dent = 0.05 * step(0.35, 0.0, q.distance(vec3(-0.45, 0.30, 0.42)))
-        + (clouds(p * 2.6) - 0.5) * 0.030;
+        + (clouds(p * 2.6) - 0.5) * 0.008;
     let dome = ellipsoid(q, vec3(0.0, 0.06, 0.0), vec3(0.66, 0.68, 0.64));
     let wall = rod(q, vec3(0.0, -0.46, 0.0), vec3(0.0, 0.06, 0.0), 0.655, 0.04);
     melt(dome, wall, 0.10) + dent
@@ -438,8 +438,7 @@ fn hull(p: Vec3) -> f32 {
 
 fn limb(p: Vec3, a: Vec3, b: Vec3, r1: f32, r2: f32) -> f32 {
     let along = (p - a).dot((b - a).normalize()) / a.distance(b);
-    let armour =
-        cone(p, a.lerp(b, 0.16), a.lerp(b, 0.84), r1, r2) - (clouds(p * 7.0) - 0.5) * 0.014;
+    let armour = cone(p, a.lerp(b, 0.16), a.lerp(b, 0.84), r1, r2);
     let plates = armour + 0.012 * step(0.09, 0.0, ((along * 3.0).fract() - 0.5).abs());
     plates.min(rod(p, a, b, r2 * 0.62, 0.01))
 }
@@ -542,45 +541,59 @@ pub fn crab() -> Vec<Part> {
             d.min(leg_shape(p, i))
         })
     };
+    // Clear colours, each for one kind of part: sea green plates, brass rings and joints, dark frames.
+    // Rust runs down from the rings in streaks with clean edges, and weed sits on top.
     let paint = |p: Vec3, n: Vec3| {
-        // Paint is left on flat places. Edges lose it first, and water eats the metal from below.
-        let edge = step(
-            0.25,
-            0.75,
-            (whole(p + n * 0.05) - whole(p - n * 0.05) - 0.1).abs() * 30.0,
-        );
-        let low = step(1.9, 0.5, p.y);
-        let patch = clouds(p * vec3(5.0, 3.0, 5.0)) + 0.22 * edge + 0.14 * low;
-        let fine = clouds(p * 26.0);
-        let c = blend(rgb(0x2c4a4c), rgb(0x3d6260), fine);
-        let c = blend(
-            c,
-            rgb(0x4d2817),
-            step(0.56, 0.66, patch + 0.16 * (fine - 0.5)),
-        );
-        let c = blend(
-            c,
-            rgb(0x8c4420),
-            0.75 * step(0.64, 0.80, patch + 0.35 * (fine - 0.5)),
-        );
-        let c = blend(
-            c,
-            rgb(0x15100e),
-            0.6 * step(0.62, 0.78, clouds(p * 9.0 + 11.0)),
-        );
-        // Salt and weed gather low down, and water leaves long streaks.
-        let streak = clouds(vec3(p.x * 16.0, p.y * 1.4, p.z * 16.0));
-        let c = blend(c, rgb(0x7d3d1e), 0.5 * step(0.55, 0.75, streak));
-        let c = blend(
-            c,
-            rgb(0x31401c),
-            0.75 * step(0.5, 0.7, clouds(p * 6.0 + 20.0)) * step(0.2, 0.9, n.y),
-        );
-        blend(
-            c,
-            rgb(0xb9b29c),
-            0.35 * step(0.62, 0.75, clouds(p * 14.0 + 30.0)),
-        )
+        let q = p - BELL;
+        let flat = vec3(q.x, 0.0, q.z).length();
+        let mut c = 0x3f8f8f;
+        if flat < 0.80 && q.y < 1.1 && q.y > -0.60 {
+            let ring = [-0.44f32, -0.16, 0.30]
+                .iter()
+                .any(|y| (q.y - y).abs() < 0.044);
+            let eye = q.z > 0.50 && vec3(q.x, q.y - 0.07, 0.0).length() < 0.30;
+            let small = vec3(q.x.abs() - 0.56, q.y - 0.12, q.z - 0.22).length() < 0.155;
+            if eye || small || q.y > 0.68 {
+                c = 0xd59a45;
+            } else if ring && flat > 0.60 {
+                c = 0xc4813a;
+            } else if bell(p) > 0.010 && q.y > 0.28 {
+                c = 0x2b4b66;
+            } else if q.y > 0.34 && q.y < 0.40 || q.y < -0.20 && q.y > -0.25 {
+                c = 0xe9dcc0; // A painted stripe.
+            } else if q.y < -0.16 {
+                c = 0x33737c;
+            }
+            let a = q.x.atan2(q.z) * 9.0;
+            let long = 0.06 + 0.20 * random(vec3(a.floor(), 3.0, 1.0));
+            let thin = ((a.fract() + 1.0).fract() - 0.5).abs();
+            for top in [-0.20f32, 0.26] {
+                let t = (top - q.y) / long;
+                if (0.0..1.0).contains(&t) && thin < 0.16 * (1.0 - t) && !eye && !small {
+                    c = 0xa04f2c;
+                }
+            }
+        } else {
+            let joint = (0..4)
+                .flat_map(leg)
+                .chain(ARM)
+                .chain(CLAW)
+                .map(|at| p.distance(at))
+                .fold(f32::MAX, f32::min);
+            if joint < 0.15 {
+                c = 0xd08e3e;
+            } else if p.y < 0.35 {
+                c = 0x2b4058;
+            } else if joint < 0.20 {
+                c = 0xe9dcc0;
+            } else if clouds(p * 5.0) > 0.62 {
+                c = 0xa04f2c;
+            }
+        }
+        if clouds(p * 5.0 + 20.0) + 0.20 * step(0.3, 0.9, n.y) > 0.74 {
+            c = 0x6f9440;
+        }
+        rgb(c)
     };
     let name = |s: &str| vec![s.to_string()];
     all.push((
@@ -661,7 +674,13 @@ pub fn crab() -> Vec<Part> {
                 at - box_size,
                 at + box_size,
                 size * 0.16,
-                &move |p, _| blend(rgb(0xb8b2a0), rgb(0x6c6a58), clouds(p * 50.0)),
+                &move |p, _| {
+                    blend(
+                        rgb(0xe6dcc6),
+                        rgb(0xa8a08e),
+                        step(0.5, 0.52, clouds(p * 50.0)),
+                    )
+                },
             ),
             name("body"),
         ));
@@ -697,7 +716,7 @@ pub fn crab() -> Vec<Part> {
                 )
             },
             (6, 26),
-            move |_, v| blend(rgb(0x2a3d14), rgb(0x5d6b22), v),
+            move |_, v| blend(rgb(0x3f6b2c), rgb(0x9dbb4a), v),
         );
         all.push((ribbon, name("body")));
     }

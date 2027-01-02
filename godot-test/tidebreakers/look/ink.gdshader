@@ -4,10 +4,15 @@ render_mode unshaded, cull_front, shadows_disabled, ambient_light_disabled;
 uniform sampler2D paint : source_color, filter_linear_mipmap, repeat_disable;
 uniform float wide = 0.0016; // Part of the height of the picture.
 uniform float bright = 1.0;
+// How far the lines step back. Lines between things that are closer than this vanish, so many locks of
+// hair get one outline together (a trick from the Guilty Gear games by Arc System Works).
+uniform float back = 0.0;
 
 void vertex() {
 	float far = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
 	VERTEX += TANGENT * clamp(far * wide * 2.0 / abs(PROJECTION_MATRIX[1][1]), 0.00025, 0.006);
+	vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	VERTEX += normalize(VERTEX - eye) * back;
 }
 
 void fragment() {

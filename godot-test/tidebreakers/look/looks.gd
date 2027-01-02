@@ -3,22 +3,14 @@ extends RefCounted
 # Loads a model that the sculpt program made, and gives each part its material.
 
 # These are drawn: flat steps of light with ink lines around them.
-const DRAWN := ["toon", "hair", "skin", "eye", "plain"]
+const DRAWN := ["toon", "hair", "skin", "eye", "lash", "plain"]
 
+# All other things share one drawn material. The numbers say what is special about them.
 const THINGS := {
-	"coat": {"rough": 0.86, "weave": 2300.0, "grain": 0.20, "wet": 0.05, "soft": 0.19},
-	"lining": {"rough": 0.85, "weave": 2600.0, "soft": 0.22},
-	"knit": {"rough": 0.95, "weave": 1500.0, "grain": 0.1, "soft": 0.24},
-	"cloth": {"rough": 0.9, "weave": 3200.0, "grain": 0.06, "soft": 0.22},
-	"leather": {"rough": 0.5, "grain": 0.24, "soft": 0.14},
-	"lash": {"rough": 0.8},
-	"brass": {"rough": 0.3, "metal": 1.0, "grain": 0.07},
-	"steel": {"rough": 0.36, "metal": 1.0, "grain": 0.10},
-	"wood": {"rough": 0.45, "grain": 0.16},
-	"rust": {"rough": 0.72, "metal": 0.35, "grain": 0.34},
-	"stone": {"rough": 0.8, "grain": 0.35, "wet": 0.35},
-	"weed": {"rough": 0.35, "grain": 0.2, "wet": 0.6, "soft": 0.3},
-	"glow": {"rough": 0.3, "glow": 6.0},
+	"brass": {"metal": 1.0},
+	"steel": {"metal": 1.0},
+	"glow": {"glow": 2.6},
+	"stone": {"worn": 1.0},
 }
 
 static var made := {}
@@ -36,6 +28,13 @@ static func set_air(color: Color, bright: float) -> void:
 			one.next_pass.set_shader_parameter("bright", bright)
 
 
+# Changes one number of a drawn material, such as how far the eyes are shut.
+static func tell(name: String, key: String, value: Variant) -> void:
+	for one: String in made:
+		if one.begins_with(name):
+			made[one].set_shader_parameter(key, value)
+
+
 static func material(name: String) -> ShaderMaterial:
 	if not made.has(name):
 		var new := ShaderMaterial.new()
@@ -44,6 +43,10 @@ static func material(name: String) -> ShaderMaterial:
 		if THINGS.has(name):
 			for key: String in THINGS[name]:
 				new.set_shader_parameter(key, THINGS[name][key])
+		if name not in ["glow", "furnace", "wall"]: # Houses are too far away for ink lines.
+			var ink := ShaderMaterial.new()
+			ink.shader = load("res://look/ink.gdshader")
+			new.next_pass = ink
 		made[name] = new
 	return made[name]
 
@@ -60,6 +63,8 @@ static func drawn(name: String, picture: Texture2D) -> ShaderMaterial:
 			var ink := ShaderMaterial.new()
 			ink.shader = load("res://look/ink.gdshader")
 			ink.set_shader_parameter("paint", picture)
+			if name == "hair":
+				ink.set_shader_parameter("back", 0.022)
 			new.next_pass = ink
 		made[key] = new
 	return made[key]

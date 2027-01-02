@@ -45,8 +45,9 @@ func _ready() -> void:
 	_make_air()
 	_make_place()
 	add_child(keeper)
-	Looks.set_air(Color(0.60, 0.64, 0.78), 0.72)
+	
 	add_child(crab)
+	Looks.set_air(Color(0.66, 0.72, 0.92), 0.92)
 	crab.position = Vector3(0.9, 0, 11.5)
 	crab.rotation.y = PI
 	crab.feet.clear()
@@ -90,9 +91,7 @@ func _make_air() -> void:
 	air.sky.process_mode = Sky.PROCESS_MODE_REALTIME # The clouds move, so the cheap way is a must.
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	air.ambient_light_energy = 1.0
-	air.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	air.tonemap_exposure = 1.35
-	air.tonemap_white = 3.0
+	air.tonemap_mode = Environment.TONE_MAPPER_LINEAR # A film look would dull the flat colours.
 	air.ssao_enabled = true
 	air.ssao_radius = 0.5
 	air.ssr_enabled = true
@@ -102,12 +101,12 @@ func _make_air() -> void:
 	air.glow_bloom = 0.03
 	air.glow_hdr_threshold = 1.1
 	air.fog_enabled = true
-	air.fog_light_color = Color(0.16, 0.235, 0.28)
+	air.fog_light_color = Color(0.20, 0.33, 0.42)
 	air.fog_density = 0.017
 	air.fog_sky_affect = 0.25
 	air.adjustment_enabled = true
-	air.adjustment_contrast = 1.10
-	air.adjustment_saturation = 1.0
+	air.adjustment_contrast = 1.04
+	air.adjustment_saturation = 1.08
 	world.environment = air
 	add_child(world)
 	# Cold light from the clouds, and a strong edge from behind her.
@@ -248,14 +247,14 @@ func _fire_shell(target: Vector3) -> void:
 	var start := crab.muzzle()
 	shells.append({"from": start, "to": target, "age": 0.0, "long": start.distance_to(target) / 17.0})
 	shake = maxf(shake, 0.3)
-	_add("spark", start, Vector3.ZERO, 0.12, 2.6, Color(3.2, 1.3, 0.3))
+	_add("spark", start, Vector3.ZERO, 0.12, 1.9, Color(1.8, 0.8, 0.2))
 	for i in 10:
 		_add("smoke", start, (target - start).normalized() * rng.randf_range(1, 5) + _any(), rng.randf_range(0.7, 1.5), 0.3, Color(0.26, 0.24, 0.24, 0.5), {"grow": 1.1})
 
 
 func _blast(at: Vector3) -> void:
 	shake = 1.0
-	_add("spark", at, Vector3.ZERO, 0.16, 5.5, Color(3.6, 1.6, 0.45))
+	_add("spark", at, Vector3.ZERO, 0.16, 3.6, Color(1.5, 0.75, 0.25))
 	for i in 90:
 		_add("spark", at, _any() * 9.0 + Vector3.UP * 3.0, rng.randf_range(0.3, 1.1), rng.randf_range(0.015, 0.045), Color(3.8, 1.3, 0.22), {"fall": 11.0, "long": 7.0})
 	for i in 20:

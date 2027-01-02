@@ -31,6 +31,29 @@ part. The second one is drawn, and the same scene looks like a game.
 
 Learned from [anime-characters](https://github.com/aimrdy/anime-characters) (MIT), which is worth reading.
 
+### What made the third version better
+
+- **One style for everything.** A drawn person in a realistic street looks pasted in. Draw the walls, the sea,
+  the sky, the machine and the smoke with the same flat steps. Example: this change helped more than any
+  change to the character herself.
+- **Flat things are boxes, not soft shapes.** Houses from soft shapes look like melted wax. Example: a house
+  from boxes has clean windows, shutters and stepped gables, with fewer triangles.
+- **Fewer ink lines in hair.** Move the ink shell 2 cm away from the camera. Lines between locks vanish, and the
+  outline of the whole hair stays (a trick of the Guilty Gear games).
+- **Eye in layers:** white, flat bands of colour, shade of the lid, then one large light on the same side in
+  both eyes and a small one below.
+- **Hair a little darker than white,** or its shine can't be seen.
+- **Body from a table of cuts,** with calf, knee and thigh. Two cones look like table legs.
+- **Things with a purpose:** straps with buckles, a toe cap, a knee plate, a pocket, a print, a sole with grip.
+- **Patches and moss belong in the shader.** In the corners of triangles their edges get ragged.
+- **No film look.** A film curve makes flat colours dull. Use the plain one.
+- **Alive:** blink every 2 to 4 seconds and when she looks elsewhere. The eyes move first, and then the head.
+- **Behind the head:** look there too. A face painted from the front also lands on the back of the head.
+
+Learned from [anime-pilot](https://github.com/andrewtdiz/anime-pilot) (MIT),
+[polygonal-anime-modeling](https://github.com/Kagamins/polygonal-anime-modeling) (MIT) and
+[Arc System Works on ink lines](https://docswell.com/s/ASW_Academy/5LVY67-GG-Toonline-Eng).
+
 ## Shape
 
 - Describe each part as a soft shape, and melt the shapes together. Example: a nose melts into the cheeks,

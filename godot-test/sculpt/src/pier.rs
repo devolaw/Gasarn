@@ -1,27 +1,25 @@
 //! The place: a broken sea wall to hide behind, things on the pier, and the drowned city far away.
 use crate::model::*;
 use crate::shape::*;
-use glam::{Mat3, Vec3, vec3};
+use glam::{Mat3, Vec2, Vec3, vec3};
 
-fn stone(p: Vec3, _: Vec3) -> Vec3 {
-    let c = blend(rgb(0x59616a), rgb(0x2c3238), clouds(p * 5.0));
-    let c = blend(c, rgb(0x7b7c74), 0.5 * step(0.6, 0.75, clouds(p * 17.0)));
-    blend(
-        c,
-        rgb(0x2b3a22),
-        0.8 * step(
-            0.50,
-            0.70,
-            clouds(p * 3.1 + 8.0) + 0.15 * step(0.5, 0.0, p.y),
-        ),
-    )
+/// Cut stone. Its patches and moss are drawn by the shader, where their edges stay clean.
+fn stone(_: Vec3, _: Vec3) -> Vec3 {
+    rgb(0x8a8f9a)
 }
 
 fn block(p: Vec3, half: Vec3, seed: f32) -> f32 {
-    let q = p + seed * 7.3;
-    let chips = (clouds(q * 6.0) - 0.5) * 0.05 + (noise(q * 24.0) - 0.5) * 0.010;
-    let broken = 0.05 * step(0.62, 0.80, clouds(q * 3.0));
-    boxy(p, Vec3::ZERO, half, 0.035) + chips + broken
+    // Broken corners are flat cuts, so that they catch the light as one piece.
+    let mut d = boxy(p, Vec3::ZERO, half, 0.022);
+    for i in 0..5 {
+        let r = |k: f32| random(vec3(seed, i as f32, k)) * 2.0 - 1.0;
+        let way = vec3(r(1.0).signum(), r(2.0).signum(), r(3.0).signum())
+            * vec3(1.0, 0.7 + 0.5 * r(4.0), 0.8 + 0.4 * r(5.0));
+        let way = way.normalize();
+        let far = (way.abs() * half).element_sum() - 0.035 - 0.055 * r(6.0).abs();
+        d = both(d, p.dot(way) - far, 0.006);
+    }
+    d
 }
 
 fn place(mesh: Mesh, by: Mat3, to: Vec3) -> Mesh {
@@ -103,7 +101,7 @@ pub fn pier() -> Vec<Mesh> {
             let end = step(0.10, 0.27, p.x.abs());
             let folds = (p.z * 95.0 + clouds(p * 6.0) * 5.0).sin() * 0.009 * end;
             let wrinkle =
-                (clouds(vec3(p.x * 16.0, p.y * 7.0, p.z * 5.0) + i as f32 * 5.0) - 0.5) * 0.045;
+                (clouds(vec3(p.x * 16.0, p.y * 7.0, p.z * 5.0) + i as f32 * 5.0) - 0.5) * 0.030;
             let thick = 0.088 - 0.045 * end * end;
             let d = boxy(
                 p,
@@ -116,14 +114,14 @@ pub fn pier() -> Vec<Mesh> {
             melt(d, seam, 0.018)
         };
         let sack = |p: Vec3, n: Vec3| {
-            let wet = step(0.35, 0.62, clouds(p * 9.0 + i as f32));
-            let base = blend(rgb(0x5d5240), rgb(0x2f2a20), wet);
+            let wet = step(0.49, 0.51, clouds(p * 9.0 + i as f32));
+            let base = blend(rgb(0xb59e70), rgb(0x8a7450), wet);
             let thread = step(0.004, 0.0, (p.z.abs() - 0.118).abs())
                 * step(0.0, 0.3, (p.x * 260.0).sin())
                 * step(0.2, 0.6, n.y);
             blend(
-                blend(base, rgb(0x232418), 0.6 * step(0.1, -0.7, n.y)),
-                rgb(0x8d8266),
+                blend(base, rgb(0x6b5a44), 0.6 * step(0.1, -0.7, n.y)),
+                rgb(0xe3d3a6),
                 thread,
             )
         };
@@ -149,13 +147,12 @@ pub fn pier() -> Vec<Mesh> {
                     0.05,
                 );
                 d.min(ring(p, vec3(0.0, 0.38, 0.0), Vec3::Y, 0.14, 0.025))
-                    + (clouds(p * 9.0) - 0.5) * 0.02
             };
             let iron = |p: Vec3, _: Vec3| {
                 blend(
-                    blend(rgb(0x1f2a30), rgb(0x10161a), clouds(p * 8.0)),
-                    rgb(0x6d3419),
-                    0.85 * step(0.5, 0.66, clouds(p * 7.0 + i as f32)),
+                    rgb(0x3a4a63),
+                    rgb(0xa85a34),
+                    step(0.57, 0.59, clouds(p * 7.0 + i as f32)),
                 )
             };
             all.push(place(
@@ -203,6 +200,312 @@ pub fn pier() -> Vec<Mesh> {
     all
 }
 
+/// Walls, windows and roofs are flat, so they are built from boxes with clean edges.
+struct Kit {
+    wall: Mesh,
+    glow: Mesh,
+}
+
+fn empty(material: &str) -> Mesh {
+    Mesh {
+        material: material.into(),
+        ..Default::default()
+    }
+}
+
+/// Adds a flat shape with corners `c`. Its ink line grows away from `heart`.
+fn plate(mesh: &mut Mesh, c: &[Vec3], heart: Vec3, paint: &dyn Fn(Vec3) -> Vec3) {
+    let mut n = (c[1] - c[0]).cross(c[2] - c[0]).normalize_or(Vec3::Y);
+    let turned = n.dot(c[0] - heart) < 0.0;
+    if turned {
+        n = -n;
+    }
+    let first = mesh.points.len() as u32;
+    for p in c {
+        mesh.points.push(*p);
+        mesh.normals.push(n);
+        let out = *p - heart;
+        mesh.lines.push(
+            vec3(
+                out.x.signum() * f32::from(out.x.abs() > 1e-4),
+                out.y.signum() * f32::from(out.y.abs() > 1e-4),
+                out.z.signum() * f32::from(out.z.abs() > 1e-4),
+            )
+            .normalize_or(n),
+        );
+        mesh.colors.push(paint(*p));
+        mesh.shade.push(1.0);
+        mesh.uvs.push(Vec2::ZERO);
+    }
+    for i in 1..c.len() as u32 - 1 {
+        mesh.faces.push(if turned {
+            [first, first + i + 1, first + i]
+        } else {
+            [first, first + i, first + i + 1]
+        });
+    }
+}
+
+fn cube(mesh: &mut Mesh, c: Vec3, half: Vec3, paint: &dyn Fn(Vec3) -> Vec3) {
+    for axis in 0..3 {
+        for s in [-1.0f32, 1.0] {
+            let corner = |a: f32, b: f32| {
+                let mut p = Vec3::ZERO;
+                p[axis] = s;
+                p[(axis + 1) % 3] = a;
+                p[(axis + 2) % 3] = b;
+                c + p * half
+            };
+            let four = [
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ];
+            plate(mesh, &four, c, paint);
+        }
+    }
+}
+
+const WALLS: [u32; 7] = [
+    0xb98f72, 0x8c9ba6, 0xa86f5c, 0xc2b08f, 0x7d8a95, 0x9c7f86, 0xb5a59a,
+];
+const ROOFS: [u32; 4] = [0x54607e, 0x7a4a4c, 0x46566c, 0x6a5560];
+
+/// An old merchant house by the water, `half` wide and deep and `tall` high, which looks to -z.
+fn house(kit: &mut Kit, seed: f32, wide: f32, tall: f32, deep: f32, roof: f32, lit: f32) {
+    let r = |k: f32| random(vec3(seed, k, 9.1));
+    let base = rgb(WALLS[(r(20.0) * 7.0) as usize % 7]);
+    let trim = blend(rgb(0xe9dfcb), base, 0.25);
+    let tiles = rgb(ROOFS[(r(21.0) * 4.0) as usize % 4]);
+    // Under the old water line everything is dark and green, and higher up it is lighter.
+    let age = move |c: Vec3| {
+        move |p: Vec3| {
+            let c = c * mix(0.62, 1.08, step(2.0, tall, p.y));
+            blend(c, rgb(0x2c463f), 0.75 * step(4.2, 2.6, p.y))
+        }
+    };
+    // A wall in several bands, so that the colour can change along it.
+    let bands = 5;
+    for i in 0..bands {
+        let h = tall / bands as f32 / 2.0;
+        cube(
+            &mut kit.wall,
+            vec3(0.0, h * (2 * i + 1) as f32, 0.0),
+            vec3(wide, h, deep),
+            &age(base),
+        );
+    }
+    let floor = 2.5;
+    let floors = (tall / floor).floor() as i32;
+    for k in 1..=floors {
+        let y = k as f32 * floor;
+        if k % 2 == 1 || k == floors {
+            cube(
+                &mut kit.wall,
+                vec3(0.0, y.min(tall), 0.0),
+                vec3(wide + 0.10, 0.09, deep + 0.10),
+                &age(trim),
+            );
+        }
+    }
+    for sx in [-1.0f32, 1.0] {
+        for sz in [-1.0f32, 1.0] {
+            cube(
+                &mut kit.wall,
+                vec3(sx * (wide - 0.10), tall / 2.0, sz * (deep - 0.10)),
+                vec3(0.17, tall / 2.0, 0.17),
+                &age(trim),
+            );
+        }
+    }
+    // Windows on three sides. Each has a frame, glass with a light stripe, a cross, a sill and shutters.
+    let shutter = rgb([0x3f6f73, 0x8b3f36, 0x3b4f74, 0x6d7a4a][(r(22.0) * 4.0) as usize % 4]);
+    for side in 0..3 {
+        let (out, across, half, far) = [
+            (-Vec3::Z, Vec3::X, wide, deep),
+            (Vec3::X, Vec3::Z, deep, wide),
+            (-Vec3::X, Vec3::Z, deep, wide),
+        ][side];
+        let n = ((half * 2.0 - 0.8) / 1.55).floor().max(1.0);
+        for k in 1..floors {
+            for i in 0..n as i32 {
+                let id = vec3(seed * 3.0 + side as f32, k as f32, i as f32);
+                let q = |j: f32| random(id + j * 17.3);
+                let c = out * far
+                    + across * ((i as f32 - (n - 1.0) / 2.0) * 1.55)
+                    + Vec3::Y * (k as f32 * floor + 1.25);
+                let size = |a: f32, h: f32, o: f32| across.abs() * a + Vec3::Y * h + out.abs() * o;
+                let burning = q(1.0) < lit;
+                cube(&mut kit.wall, c, size(0.44, 0.72, 0.07), &age(trim));
+                let glass = blend(rgb(0x24334a), rgb(0x3a5470), q(2.0));
+                let mesh = if burning {
+                    &mut kit.glow
+                } else {
+                    &mut kit.wall
+                };
+                let warm = blend(rgb(0xffb04a), rgb(0xffd98a), q(3.0)) * 0.55;
+                let pane = move |p: Vec3| {
+                    if burning {
+                        warm * mix(0.75, 1.1, (p.y - c.y) + 0.5)
+                    } else {
+                        glass * mix(1.3, 0.8, (p.y - c.y) + 0.5)
+                    }
+                };
+                cube(mesh, c, size(0.34, 0.62, 0.085), &pane);
+                cube(&mut kit.wall, c, size(0.025, 0.62, 0.11), &age(trim));
+                cube(
+                    &mut kit.wall,
+                    c + Vec3::Y * 0.18,
+                    size(0.34, 0.025, 0.11),
+                    &age(trim),
+                );
+                cube(
+                    &mut kit.wall,
+                    c - Vec3::Y * 0.78,
+                    size(0.56, 0.06, 0.20),
+                    &age(trim),
+                );
+                if q(4.0) < 0.62 && r(23.0) < 0.7 {
+                    for s in [-1.0f32, 1.0] {
+                        if q(5.0 + s) < 0.15 {
+                            continue; // This one fell into the sea.
+                        }
+                        cube(
+                            &mut kit.wall,
+                            c + across * s * 0.60 + out * 0.03,
+                            size(0.15, 0.68, 0.07),
+                            &age(shutter),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // The gable in front goes up in steps, and behind it lies the roof in rows of tiles.
+    let steps = 6;
+    for side in [-1.0f32, 1.0] {
+        for i in 0..steps {
+            let h = roof / steps as f32;
+            let w = wide * (1.0 - i as f32 / steps as f32) + 0.12;
+            let c = vec3(0.0, tall + h * (i as f32 + 0.5), side * (deep - 0.12));
+            cube(&mut kit.wall, c, vec3(w, h / 2.0, 0.16), &age(base));
+            cube(
+                &mut kit.wall,
+                c + Vec3::Y * h / 2.0,
+                vec3(w + 0.06, 0.06, 0.22),
+                &age(trim),
+            );
+        }
+        // A round-looking window high in the gable.
+        let c = vec3(0.0, tall + roof * 0.32, side * deep);
+        cube(&mut kit.wall, c, vec3(0.34, 0.44, 0.08), &age(trim));
+        let burning = r(24.0) < lit * 1.5;
+        let mesh = if burning {
+            &mut kit.glow
+        } else {
+            &mut kit.wall
+        };
+        cube(mesh, c, vec3(0.24, 0.34, 0.10), &|_| {
+            if burning {
+                rgb(0xffc060) * 0.55
+            } else {
+                rgb(0x2a3c55)
+            }
+        });
+    }
+    let rows = 7;
+    for side in [-1.0f32, 1.0] {
+        for i in 0..rows {
+            let (a, b) = (i as f32 / rows as f32, (i + 1) as f32 / rows as f32);
+            let at = |t: f32, up: f32| {
+                vec3(
+                    side * (wide + 0.35) * (1.0 - t),
+                    tall + (roof - 0.25) * t + up - 0.12,
+                    0.0,
+                )
+            };
+            let c = tiles * mix(0.85, 1.12, random(vec3(seed, i as f32, 31.0)));
+            let (p, q) = (at(a, 0.16), at(b, 0.02));
+            let z = Vec3::Z * (deep - 0.2);
+            let low = Vec3::Y * 0.16;
+            let heart = vec3(0.0, tall - 3.0, 0.0);
+            plate(&mut kit.wall, &[p - z, p + z, q + z, q - z], heart, &|_| c);
+            plate(
+                &mut kit.wall,
+                &[p - z, p + z, p + z - low, p - z - low],
+                vec3(0.0, p.y, 0.0),
+                &|_| c * 0.55,
+            );
+        }
+    }
+    // Chimneys with pots.
+    for k in 0..2 {
+        if r(25.0 + k as f32) < 0.3 {
+            continue;
+        }
+        let x = wide * (0.25 + 0.3 * r(27.0 + k as f32)) * if k == 0 { 1.0 } else { -1.0 };
+        let z = deep * (r(29.0 + k as f32) - 0.5);
+        let top = tall + roof * 1.05;
+        let c = vec3(x, top - roof * 0.35, z);
+        cube(&mut kit.wall, c, vec3(0.34, roof * 0.42, 0.30), &|_| {
+            rgb(0x8a5a4c)
+        });
+        let c = vec3(x, top + roof * 0.07, z);
+        cube(&mut kit.wall, c, vec3(0.42, 0.08, 0.38), &|_| trim);
+        for s in [-0.17, 0.17] {
+            cube(
+                &mut kit.wall,
+                c + vec3(s, 0.28, 0.0),
+                vec3(0.10, 0.22, 0.10),
+                &|_| rgb(0xa8674c),
+            );
+        }
+    }
+    // A sign on an iron arm, a rain pipe, and a balcony.
+    if r(33.0) < 0.5 && tall > 8.0 {
+        let side = if r(34.0) < 0.5 { 1.0 } else { -1.0 };
+        let c = vec3(side * (wide + 0.75), floor * 2.0 + 0.3, -deep * 0.6);
+        let iron = rgb(0x28303c);
+        cube(
+            &mut kit.wall,
+            c + Vec3::Y * 0.55,
+            vec3(0.75, 0.04, 0.04),
+            &|_| iron,
+        );
+        cube(&mut kit.wall, c, vec3(0.45, 0.42, 0.05), &|_| shutter);
+        cube(&mut kit.wall, c, vec3(0.33, 0.07, 0.07), &|_| trim);
+    }
+    let x = wide + 0.10;
+    cube(
+        &mut kit.wall,
+        vec3(x, tall / 2.0, -deep + 0.55),
+        vec3(0.08, tall / 2.0, 0.08),
+        &age(rgb(0x4b5a66)),
+    );
+    if r(35.0) < 0.6 && floors > 3 {
+        let y = floor * (2.0 + (r(36.0) * (floors - 3) as f32).floor());
+        let c = vec3(0.0, y + 0.1, -deep - 0.45);
+        cube(&mut kit.wall, c, vec3(wide * 0.62, 0.08, 0.5), &age(trim));
+        let iron = rgb(0x28303c);
+        cube(
+            &mut kit.wall,
+            c + vec3(0.0, 0.85, -0.42),
+            vec3(wide * 0.62, 0.035, 0.035),
+            &|_| iron,
+        );
+        for i in 0..9 {
+            let x = wide * 0.62 * (i as f32 / 4.0 - 1.0);
+            cube(
+                &mut kit.wall,
+                c + vec3(x, 0.45, -0.42),
+                vec3(0.022, 0.42, 0.022),
+                &|_| iron,
+            );
+        }
+    }
+}
+
 pub fn city() -> Vec<Mesh> {
     let mut all = Vec::new();
     // Houses stand in the sea up to their windows. The rows get smaller and further away.
@@ -210,96 +513,41 @@ pub fn city() -> Vec<Mesh> {
         let r = |k: f32| random(vec3(i as f32, k, 9.1));
         let side = if i % 2 == 0 { 1.0 } else { -1.0 };
         let far = (i / 2) as f32;
-        let half = vec3(
-            mix(2.0, 4.2, r(1.0)),
-            mix(4.0, 9.5, r(2.0)),
-            mix(2.0, 4.0, r(3.0)),
+        let (wide, tall, deep) = (
+            mix(2.2, 3.8, r(1.0)),
+            mix(8.0, 17.0, r(2.0)),
+            mix(2.2, 3.8, r(3.0)),
         );
         let at = vec3(
-            side * mix(9.0, 20.0, r(4.0)) + side * far * 0.9,
-            mix(-3.5, -1.0, r(5.0)),
+            side * mix(9.5, 19.0, r(4.0)) + side * far * 0.9,
+            mix(-3.6, -2.0, r(5.0)),
             14.0 + far * 4.6,
         );
-        let roof = mix(1.6, 4.5, r(6.0));
-        let house = |p: Vec3| {
-            let walls = boxy(p - vec3(0.0, half.y, 0.0), Vec3::ZERO, half, 0.05);
-            let high = (p.y - half.y * 2.0) / roof;
-            let gable = (p.x.abs() - (half.x + 0.3) * (1.0 - high))
-                .max(p.z.abs() - half.z - 0.25)
-                .max(half.y * 2.0 - 0.1 - p.y)
-                * 0.7;
-            let chimney = boxy(
-                p,
-                vec3(half.x * 0.5, half.y * 2.0 + roof * 0.7, half.z * 0.4),
-                vec3(0.35, roof * 0.6, 0.35),
-                0.03,
-            );
-            let hole = ellipsoid(
-                p,
-                vec3(half.x * 0.6, half.y * 2.0 + roof * 0.3, half.z * -0.7),
-                vec3(1.6, 1.8, 1.8) * r(7.0).max(0.1),
-            ) + (clouds(p * 2.0) - 0.5) * 0.8;
-            let pane = vec3(
-                (p.x / 1.15 + 100.5).fract() - 0.5,
-                (p.y / 2.0 + 100.0).fract() - 0.5,
-                0.0,
-            ) * vec3(1.15, 2.0, 1.0);
-            let window = boxy(
-                vec3(pane.x, pane.y, p.z.abs() - half.z),
-                Vec3::ZERO,
-                vec3(0.26, 0.52, 0.16),
-                0.02,
-            )
-            .max(p.x.abs() - half.x + 0.3);
-            let body = carve(walls.min(gable).min(chimney), hole, 0.05);
-            let ledge = boxy(
-                vec3(pane.x, pane.y + 0.60, p.z.abs() - half.z),
-                Vec3::ZERO,
-                vec3(0.34, 0.045, 0.10),
-                0.02,
-            )
-            .max(p.x.abs() - half.x + 0.2)
-            .max(p.y - half.y * 2.0);
-            body.min(ledge).max(-window)
+        let mut kit = Kit {
+            wall: empty("wall"),
+            glow: empty("glow"),
         };
-        let paint = |p: Vec3, _: Vec3| {
-            blend(rgb(0x39424c), rgb(0x1d242c), clouds(p * 0.7))
-                * if p.y > half.y * 2.0 { 0.55 } else { 1.0 }
-        };
-        let (low, high) = (
-            vec3(-half.x - 0.5, 1.0, -half.z - 0.5),
-            vec3(half.x + 0.5, half.y * 2.0 + roof * 1.5, half.z + 0.5),
+        house(
+            &mut kit,
+            i as f32,
+            wide,
+            tall,
+            deep,
+            mix(2.4, 4.6, r(6.0)),
+            0.26,
         );
-        let mut mesh = skin("stone", &house, low, high, 0.13, &paint).lighter(0.03);
-        mesh.bake(&house, 0.8);
         let turned = turn(
-            (r(8.0) - 0.5) * 7.0,
+            (r(8.0) - 0.5) * 5.0,
             (r(9.0) - 0.5) * 30.0,
-            (r(10.0) - 0.5) * 9.0,
+            (r(10.0) - 0.5) * 6.5,
         );
-        all.push(mesh.moved(turned, at));
-        // A few lights still burn.
-        for k in 0..5 {
-            if random(vec3(i as f32, k as f32, 3.0)) > 0.45 {
-                continue;
+        for mesh in [kit.wall, kit.glow] {
+            if !mesh.points.is_empty() {
+                all.push(mesh.moved(turned, at));
             }
-            let column = (random(vec3(i as f32, k as f32, 4.0)) * 5.0).floor() - 2.0;
-            let level = (random(vec3(i as f32, k as f32, 6.0)) * (half.y - 2.0)).floor() + 2.0;
-            let c = vec3(column * 1.15 + 0.0, (level + 0.5) * 2.0, -half.z + 0.10);
-            if c.x.abs() > half.x - 0.6 || c.y > half.y * 2.0 - 0.5 {
-                continue;
-            }
-            let lamp = skin(
-                "glow",
-                &move |p: Vec3| boxy(p, c, vec3(0.25, 0.5, 0.05), 0.01),
-                c - 0.7,
-                c + 0.7,
-                0.09,
-                &|_, _| rgb(0xc87a2a) * 0.5,
-            );
-            all.push(lamp.moved(turned, at));
         }
     }
+
     // The lighthouse.
     let tower = |p: Vec3| {
         let wall = cone(p, vec3(0.0, 0.0, 0.0), vec3(0.0, 23.0, 0.0), 3.3, 2.1).max(p.y - 23.2);
@@ -319,16 +567,16 @@ pub fn city() -> Vec<Mesh> {
     };
     let bands = |p: Vec3, _: Vec3| {
         if p.y > 23.0 {
-            rgb(0x20262c)
+            rgb(0x33415c)
         } else if (p.y / 4.6).rem_euclid(2.0) < 1.0 {
-            blend(rgb(0xb3ada0), rgb(0x6e6a60), clouds(p * 0.8))
+            rgb(0xefe6d6)
         } else {
-            blend(rgb(0x8a3a22), rgb(0x4a2218), clouds(p * 0.8))
+            rgb(0xd0523c)
         }
     };
     let at = vec3(-9.0, -2.0, 62.0);
     let mut mesh = skin(
-        "stone",
+        "wall",
         &tower,
         vec3(-3.6, 1.0, -3.6),
         vec3(3.6, 29.0, 3.6),

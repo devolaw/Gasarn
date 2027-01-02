@@ -26,9 +26,12 @@ vec3 drawn(vec3 normal, vec3 to_light, float through, vec3 color, vec3 before) {
 	normal /= max(length(normal), 0.001);
 	float x = dot(normal, to_light) * 0.5 + 0.5 + ease;
 	float w = max(fwidth(x), 0.006);
-	float lit = smoothstep(0.53 - w, 0.53 + w, x) * mix(1.0, smoothstep(0.35, 0.60, through), receive);
+	float lit = smoothstep(0.53 - w, 0.53 + w, x) * mix(1.0, smoothstep(0.20, 0.75, through), receive);
 	float high = max(max(color.r, color.g), max(color.b, 0.001));
-	vec3 tint = mix(vec3(1.0), color / high, 0.22);
+	vec3 tint = mix(vec3(1.0), color / high, 0.10);
+	// Where light turns into shade, a thin strip of stronger colour, as a brush leaves it.
+	float strip = smoothstep(0.495 - w, 0.495 + w, x) * (1.0 - lit) * clamp(high / PI * 1.6, 0.0, 1.0);
+	before += dark * air * dim * vec3(0.30, 0.10, 0.06) * strip;
 	vec3 after = max(base * most * tint - dark * air * dim, vec3(0.0));
 	return mix(before, after, lit * clamp(high / PI * 1.6, 0.0, 1.0));
 }

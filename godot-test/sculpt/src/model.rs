@@ -1,5 +1,5 @@
 //! Turns shapes into triangles, paints them, bakes soft shadows, ties them to bones and saves a .glb file.
-use crate::shape::mix;
+use crate::shape::{mix, step};
 use glam::{Mat3, Vec2, Vec3, vec2, vec3};
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -260,6 +260,9 @@ impl Mesh {
         for n in &mut self.normals {
             *n = (by * *n).normalize();
         }
+        for l in &mut self.lines {
+            *l = (by * *l).normalize();
+        }
         self
     }
 
@@ -372,6 +375,8 @@ impl Mesh {
     /// Ties every point to the nearest of these bones. A higher `grip` bends more sharply.
     pub fn tie(&mut self, bones: &[Bone], names: &[&str], grip: f32) {
         let list: Vec<usize> = names.iter().map(|name| find(bones, name)).collect();
+        // Cloth on the chest follows a lifted arm only near the shoulder, or its hem would tear.
+        let chest = names.contains(&"chest");
         let tied: Vec<([u16; 4], [f32; 4])> = self
             .points
             .par_iter()
@@ -382,7 +387,13 @@ impl Mesh {
                         let (a, e) = (bones[*b].at, bones[*b].end);
                         let t = ((*p - a).dot(e - a) / (e - a).length_squared().max(1e-9))
                             .clamp(0.0, 1.0);
-                        (*b, (p.distance(a.lerp(e, t)) + 0.004).powf(-grip))
+                        let arm = chest && bones[*b].name.starts_with("upper_arm");
+                        let share = if arm {
+                            1e-4 + step(1.25, 1.36, p.y)
+                        } else {
+                            1.0
+                        };
+                        (*b, share * (p.distance(a.lerp(e, t)) + 0.004).powf(-grip))
                     })
                     .collect();
                 near.sort_by(|a, b| b.1.total_cmp(&a.1));

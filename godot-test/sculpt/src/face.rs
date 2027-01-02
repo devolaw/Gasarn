@@ -260,17 +260,17 @@ const WIDE: f32 = 1.05;
 const HIGH: f32 = 1.10;
 const TILT: f32 = 0.05;
 const INNER: f32 = -0.205;
-const OUTER: f32 = 0.225;
+const OUTER: f32 = 0.215;
 
 static UPPER: LazyLock<Table> = LazyLock::new(|| {
     Table::new(&[
         (INNER, -0.040),
         (-0.175, 0.010),
-        (-0.11, 0.052),
-        (-0.03, 0.074),
-        (0.05, 0.076),
-        (0.12, 0.062),
-        (0.18, 0.036),
+        (-0.11, 0.060),
+        (-0.03, 0.080),
+        (0.05, 0.083),
+        (0.12, 0.068),
+        (0.18, 0.038),
         (OUTER, 0.008),
     ])
 });
@@ -329,7 +329,7 @@ fn lashes() -> Vec<Mesh> {
         (0.75, 0.046),
         (1.0, 0.052),
     ]);
-    let (wing, rise) = (0.325, 0.052);
+    let (wing, rise) = (0.272, 0.030);
     let line = move |t: f32| {
         let x = mix(INNER, wing, t);
         if x < 0.17 {
@@ -347,7 +347,7 @@ fn lashes() -> Vec<Mesh> {
         let t = j as f32 / (rows - 1) as f32;
         let (p, e) = (line(t), 0.004);
         let way = (line((t + e).min(1.0)) - line((t - e).max(0.0))).normalize();
-        let k = 0.058 * band.at(t);
+        let k = 0.043 * band.at(t);
         let f = ledge.at(t);
         for (h, out) in [
             (-0.006, -0.014),
@@ -366,38 +366,42 @@ fn lashes() -> Vec<Mesh> {
         }
     }
     let n = points.len();
-    let mut all = vec![grid("plain", (rows, 6), true, points, vec![Vec2::ZERO; n])];
-    // Single lashes: two at the outer corner and one below.
+    let mut all = vec![grid("lash", (rows, 6), true, points, vec![Vec2::ZERO; n])];
+    // Single lashes: three small points at the outer corner, and three below.
     for (a, b, c, w) in [
-        (
-            vec2(0.13, 0.095),
-            vec2(0.22, 0.105),
-            vec2(0.315, 0.140),
-            0.017,
-        ),
-        (
-            vec2(0.168, -0.050),
-            vec2(0.215, -0.060),
-            vec2(0.262, -0.052),
-            0.013,
-        ),
+        ([0.150, 0.078], [0.205, 0.088], [0.250, 0.112], 0.011),
+        ([0.120, -0.094], [0.146, -0.112], [0.160, -0.134], 0.0075),
+        ([0.155, -0.074], [0.184, -0.090], [0.202, -0.110], 0.0085),
+        ([0.185, -0.046], [0.216, -0.058], [0.240, -0.074], 0.0080),
     ] {
+        let (a, b, c) = (Vec2::from(a), Vec2::from(b), Vec2::from(c));
         let path = |t: f32| a.lerp(b, t).lerp(b.lerp(c, t), t);
         let mut points = Vec::new();
         for j in 0..14 {
             let t = j as f32 / 13.0;
             let way = (path(t + 0.01) - path(t - 0.01)).normalize();
             let k = w * (1.0 - t).powf(0.8) * step(-0.25, 0.25, t);
-            for (h, out) in [(-k, 0.018), (0.0, 0.032), (k, 0.018), (0.0, 0.004)] {
+            for (h, out) in [(-k, 0.010), (0.0, 0.020), (k, 0.010), (0.0, 0.002)] {
                 points.push(world(spot(
                     path(t).x - way.y * h,
                     path(t).y + way.x * h,
-                    out + 0.018 * t,
+                    out + 0.012 * t,
                 )));
             }
         }
         let n = points.len();
-        all.push(grid("plain", (14, 4), true, points, vec![Vec2::ZERO; n]));
+        all.push(grid("lash", (14, 4), true, points, vec![Vec2::ZERO; n]));
+    }
+    // How far each place goes down when she blinks. The normal says which way that is.
+    for mesh in &mut all {
+        for i in 0..mesh.points.len() {
+            let q = (mesh.points[i] - HEAD) / UNIT;
+            let e = to_eye(vec2(q.x, q.y));
+            let x = e.x.clamp(INNER, OUTER);
+            let upper = step(0.0, 0.01, e.y - (UPPER.at(x) + LOWER.at(x)) / 2.0);
+            mesh.uvs[i] = vec2((UPPER.at(x) - LOWER.at(x)) * HIGH * UNIT * upper, 0.0);
+        }
+        mesh.normals.fill(Vec3::Y);
     }
     all
 }
@@ -405,7 +409,7 @@ fn lashes() -> Vec<Mesh> {
 /// The hollow white behind the opening. The shader paints the iris on it, and looks for it deeper inside.
 fn eyeball() -> Mesh {
     let (rows, cols) = (22, 28);
-    let (mut points, mut uvs) = (Vec::new(), Vec::new());
+    let (mut points, mut uvs, mut lids) = (Vec::new(), Vec::new(), Vec::new());
     for j in 0..rows {
         for i in 0..cols {
             let u = i as f32 / (cols - 1) as f32;
@@ -414,10 +418,16 @@ fn eyeball() -> Mesh {
             let y = mix(LOWER.at(x) - 0.05, UPPER.at(x) + 0.05, v);
             let edge = (u.min(1.0 - u) * 4.0).min(v.min(1.0 - v) * 3.0).min(1.0);
             points.push(world(spot(x, y, -0.014 - 0.042 * step(0.0, 1.0, edge))));
-            uvs.push(vec2(x + 0.004, y + 0.024));
+            uvs.push(vec2(x + 0.004, y + 0.018));
+            lids.push(vec3(
+                0.5 + 2.0 * (UPPER.at(x) - y),
+                0.5 + 2.0 * (y - LOWER.at(x)),
+                1.0,
+            ));
         }
     }
     let mut ball = grid("eye", (rows, cols), false, points, uvs);
+    ball.colors = lids; // How far the lids are, for blinking and for their shadow.
     // Here the normal says where the eye looks, and the line where her left is.
     ball.normals.fill(vec3(0.16, 0.0, 1.0).normalize());
     ball.lines.fill(vec3(1.0, 0.0, -0.16).normalize());
@@ -443,6 +453,7 @@ fn stroke(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> (f32, f32) {
     best
 }
 
+const SKIN: u32 = 0xffe2d0;
 pub const FACE_LOW: Vec2 = vec2(-0.85, -1.75);
 pub const FACE_HIGH: Vec2 = vec2(0.85, 0.75);
 
@@ -451,12 +462,12 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     let q = to_eye(p);
     let m = vec2(p.x.abs(), p.y);
     let side = p.x.signum();
-    let mut c = rgb(0xffe6d8);
+    let mut c = rgb(SKIN);
     let mut bias = 0.5;
     let over = |c: &mut Vec3, color: u32, t: f32| *c = blend(*c, rgb(color), t);
     // Soft colour on the cheeks, with two small drawn strokes.
     let blush = ((m - vec2(0.40, -0.545)) / vec2(0.19, 0.085)).length();
-    over(&mut c, 0xff9c8c, 0.42 * step(1.0, 0.0, blush));
+    over(&mut c, 0xff9c8c, 0.30 * step(1.0, 0.0, blush));
     for i in 0..3 {
         let x = 0.355 + i as f32 * 0.045;
         let (d, t) = stroke(
@@ -468,7 +479,7 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
         over(
             &mut c,
             0xf07f74,
-            0.55 * step(0.0045, 0.002, d - 0.002 * (t * 3.1).sin()),
+            0.35 * step(0.0045, 0.002, d - 0.002 * (t * 3.1).sin()),
         );
     }
     // A warm breath of colour around the eyes.
@@ -477,9 +488,9 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
     // The fold of the lid, and the thin lower line.
     let (d, t) = stroke(
         q,
-        vec2(-0.150, 0.083),
-        vec2(0.03, 0.155),
-        vec2(0.215, 0.098),
+        vec2(-0.120, 0.112),
+        vec2(0.03, 0.172),
+        vec2(0.190, 0.118),
     );
     over(
         &mut c,
@@ -487,7 +498,7 @@ pub fn face_ink(p: Vec2, hair: &dyn Fn(Vec2) -> bool) -> Ink {
         0.9 * step(
             0.0015,
             0.0,
-            d - 0.0060 * (t * std::f32::consts::PI).sin().max(0.0).powf(0.7),
+            d - 0.0042 * (t * std::f32::consts::PI).sin().max(0.0).powf(0.7),
         ),
     );
     if q.x > INNER && q.x < OUTER {
@@ -622,16 +633,28 @@ pub fn head(page: &mut Page, hair: &[Mesh]) -> Vec<Mesh> {
         skin.normals[i] = n.lerp(egg, on).normalize_or(egg);
     }
     let skin = skin.lighter(0.00003);
-    let mut all = vec![skin];
-    let white = page.white();
+    // The picture is only for the front. Behind the ears is plain skin.
+    let back = |f: &[u32; 3]| {
+        f.iter()
+            .all(|i| skin.points[*i as usize].z < HEAD.z - 0.05 * UNIT)
+    };
+    let (mut front, mut behind) = (skin.clone(), skin.clone());
+    front.faces.retain(|f| !back(f));
+    behind.faces.retain(back);
+    let plain = page.tile(8, 8, |_, _| (rgb(SKIN), 0.5));
+    behind.uvs.fill(plain.at(0.5, 0.5));
+    let mut all = vec![front, behind];
     let mut parts = vec![eyeball()];
     for mut lash in lashes() {
-        lash.uvs.fill(white);
         lash.colors.fill(rgb(0x2b2233));
         parts.push(lash);
     }
     for part in parts {
-        all.push(part.clone().mirrored());
+        let mut other = part.clone().mirrored();
+        if other.material == "eye" {
+            other.colors.iter_mut().for_each(|c| c.z = 0.0); // The lights have to lie on the same side.
+        }
+        all.push(other);
         all.push(part);
     }
     all

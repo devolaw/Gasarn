@@ -23,7 +23,7 @@ fn main() -> std::io::Result<()> {
         keeper(&out.join("keeper.glb"))?;
     }
     if wants("rifle") {
-        model::save(&out.join("rifle.glb"), machine::rifle(), &[], None)?;
+        model::save(&out.join("rifle.glb"), lined(machine::rifle()), &[], None)?;
     }
     if wants("bellcrab") {
         bellcrab(&out.join("bellcrab.glb"))?;
@@ -33,10 +33,20 @@ fn main() -> std::io::Result<()> {
         ("city", pier::city),
     ] {
         if wants(name) {
-            model::save(&out.join(format!("{name}.glb")), make(), &[], None)?;
+            model::save(&out.join(format!("{name}.glb")), lined(make()), &[], None)?;
         }
     }
     Ok(())
+}
+
+/// Where nothing else is said, ink lines grow away from the surface.
+fn lined(mut all: Vec<model::Mesh>) -> Vec<model::Mesh> {
+    for mesh in &mut all {
+        if mesh.lines.is_empty() {
+            mesh.lines = mesh.normals.clone();
+        }
+    }
+    all
 }
 
 fn keeper(out: &Path) -> std::io::Result<()> {
@@ -118,5 +128,5 @@ fn bellcrab(out: &Path) -> std::io::Result<()> {
         );
         all.push(mesh);
     }
-    model::save(out, all, &bones, None)
+    model::save(out, lined(all), &bones, None)
 }
