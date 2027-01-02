@@ -222,12 +222,11 @@ pub fn room(dry: &Sound, size: f32, long: f32, dark: f32) -> Sound {
     let mut at = [0usize; 8];
     let mut out = dry.clone();
     for i in 0..dry.left.len() {
-        let mut got = [0.0f32; 8];
         for k in 0..8 {
             let x = lines[k][at[k]] * keep[k];
             soft[k] += (x - soft[k]) * dark;
-            got[k] = soft[k];
         }
+        let got = soft;
         let all = got.iter().sum::<f32>() * 0.25;
         for k in 0..8 {
             let fresh = if k % 2 == 0 {
